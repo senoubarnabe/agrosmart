@@ -1,0 +1,40 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import axios from "axios";
+import { Platform } from "react-native";
+
+const LAN_BASE_URL = "http://192.168.1.199:8000/api/v1";
+
+const DEFAULT_BASE_URL = Platform.OS === "web"
+  ? "http://localhost:8000/api/v1"
+  : LAN_BASE_URL;
+
+export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL;
+
+export const api = axios.create({
+  baseURL: API_BASE_URL,
+  headers: {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  },
+});
+
+api.interceptors.request.use(async (config) => {
+  const token = await AsyncStorage.getItem("auth_token");
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  return config;
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    console.error("API Error: ", error?.message, error?.response?.status, error?.response?.data);
+    if (error?.response?.status === 401) {
+      await AsyncStorage.multiRemove(["auth_token", "current_parcelle_id", "current_culture_id"]);
+    }
+
+    return Promise.reject(error);
+  },
+);

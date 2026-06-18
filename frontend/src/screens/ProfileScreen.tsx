@@ -14,8 +14,35 @@ type Props = NativeStackScreenProps<RootStackParamList, "Profile">;
 const cities = ["Cotonou", "Porto-Novo", "Parakou", "Djougou", "Abomey-Calavi", "Bohicon", "Natitingou", "Ouidah"];
 
 export function ProfileScreen({ navigation }: Props) {
-  const { firstName, setFirstName, city, setCity, language, setLanguage } = useOnboarding();
+  const {
+    firstName,
+    setFirstName,
+    city,
+    setCity,
+    birthDate,
+    setBirthDate,
+    password,
+    setPassword,
+    passwordConfirmation,
+    setPasswordConfirmation,
+    profileImage,
+  } = useOnboarding();
   const [cityOpen, setCityOpen] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [hoveredCity, setHoveredCity] = useState<string | null>(null);
+
+  const nameError = validateFirstName(firstName);
+  const cityError = city ? "" : "Veuillez sélectionner une région valide";
+  const birthDateError = validateBirthDate(birthDate);
+  const passwordError = validatePassword(password);
+  const confirmError = passwordConfirmation === password ? "" : "Les deux mots de passe ne correspondent pas";
+  const isValid = !nameError && !cityError && !birthDateError && !passwordError && !confirmError;
+
+  const continueToNextStep = () => {
+    setSubmitted(true);
+    if (!isValid) return;
+    navigation.navigate("CultureRegistration");
+  };
 
   return (
     <ImageBackground source={{ uri: images.splash }} style={styles.bg} blurRadius={8}>
@@ -35,40 +62,48 @@ export function ProfileScreen({ navigation }: Props) {
               </View>
 
               <View style={styles.avatarWrap}>
-                <Image source={{ uri: images.avatar }} style={styles.avatarImage} />
+                <Image source={{ uri: profileImage }} style={styles.avatarImage} />
                 <View style={styles.editBadge}>
                   <MaterialIcons name="edit" size={24} color={colors.onSecondary} />
                 </View>
               </View>
 
-              <Text style={styles.title}>Faisons connaissance 👋</Text>
+              <Text style={styles.title}>Faisons connaissance</Text>
               <Text style={styles.copy}>Personnalisez votre expérience d'arrosage.</Text>
 
-              <View style={styles.inputField}>
-                <MaterialIcons name="person" size={22} color={colors.primary} />
-                <TextInput
-                  value={firstName}
-                  onChangeText={setFirstName}
-                  placeholder="Votre prénom"
-                  placeholderTextColor={colors.outline}
-                  autoCapitalize="words"
-                  returnKeyType="done"
-                  style={[styles.input, styles.webInputReset]}
-                />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Prénom</Text>
+                <View style={[styles.inputField, submitted && nameError && styles.fieldError]}>
+                  <MaterialIcons name="person" size={22} color={colors.outline} />
+                  <TextInput
+                    value={firstName}
+                    onChangeText={setFirstName}
+                    placeholder="Ex: Koffi"
+                    placeholderTextColor="#4b5563"
+                    autoCapitalize="words"
+                    returnKeyType="done"
+                    style={[styles.input, styles.webInputReset]}
+                  />
+                </View>
+                {submitted && nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
               </View>
 
-              <View style={styles.cityBlock}>
+              <View style={[styles.fieldGroup, styles.cityBlock]}>
+                <Text style={styles.fieldLabel}>Région</Text>
                 {cityOpen ? (
                   <View style={styles.cityList}>
                     <Text style={styles.cityTitle}>Choisir une ville</Text>
                     {cities.map((item) => (
                       <Pressable
                         key={item}
+                        onHoverIn={() => setHoveredCity(item)}
+                        onHoverOut={() => setHoveredCity(null)}
                         onPress={() => {
                           setCity(item);
                           setCityOpen(false);
+                          setHoveredCity(null);
                         }}
-                        style={[styles.cityOption, item === city && styles.cityOptionActive]}
+                        style={[styles.cityOption, hoveredCity === item && styles.cityOptionHover, item === city && styles.cityOptionActive]}
                       >
                         <Text style={[styles.cityText, item === city && styles.cityTextActive]}>{item}</Text>
                       </Pressable>
@@ -76,23 +111,66 @@ export function ProfileScreen({ navigation }: Props) {
                   </View>
                 ) : null}
 
-                <Pressable style={styles.citySelect} onPress={() => setCityOpen((value) => !value)}>
-                  <MaterialIcons name="place" size={28} color={colors.outline} />
-                  <Text style={styles.cityValue}>{city}</Text>
-                  <MaterialIcons name={cityOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"} size={28} color={colors.onSurfaceVariant} />
+                <Pressable style={[styles.citySelect, submitted && cityError && styles.fieldError]} onPress={() => setCityOpen((value) => !value)}>
+                  <MaterialIcons name="place" size={25} color={colors.outline} />
+                  <Text style={[styles.cityValue, !city && styles.placeholderText]}>{city || "Choisir une ville"}</Text>
+                  <MaterialIcons name={cityOpen ? "keyboard-arrow-up" : "keyboard-arrow-down"} size={26} color={colors.onSurfaceVariant} />
                 </Pressable>
+                {submitted && cityError ? <Text style={styles.errorText}>{cityError}</Text> : null}
               </View>
 
-              <Text style={styles.label}>Langue préférée</Text>
-              <View style={styles.segments}>
-                {["Français", "Fon", "Yoruba"].map((item) => (
-                  <Pressable key={item} onPress={() => setLanguage(item)} style={[styles.segment, language === item && styles.segmentActive]}>
-                    <Text style={[styles.segmentText, language === item && styles.segmentTextActive]}>{item}</Text>
-                  </Pressable>
-                ))}
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Date de naissance</Text>
+                <View style={[styles.inputField, submitted && birthDateError && styles.fieldError]}>
+                  <MaterialIcons name="calendar-today" size={22} color={colors.outline} />
+                  <TextInput
+                    value={birthDate}
+                    onChangeText={setBirthDate}
+                    placeholder="JJ/MM/AAAA"
+                    placeholderTextColor="#4b5563"
+                    keyboardType="numbers-and-punctuation"
+                    returnKeyType="done"
+                    style={[styles.input, styles.webInputReset]}
+                  />
+                </View>
+                {submitted && birthDateError ? <Text style={styles.errorText}>{birthDateError}</Text> : null}
               </View>
 
-              <AppButton label="Continuer" icon="arrow-forward" onPress={() => navigation.navigate("CultureRegistration")} style={{ marginTop: 18 }} />
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Mot de passe</Text>
+                <View style={[styles.inputField, submitted && passwordError && styles.fieldError]}>
+                  <MaterialIcons name="lock" size={22} color={colors.outline} />
+                  <TextInput
+                    value={password}
+                    onChangeText={setPassword}
+                    placeholder="Au moins 6 caractères"
+                    placeholderTextColor="#4b5563"
+                    secureTextEntry
+                    returnKeyType="done"
+                    style={[styles.input, styles.webInputReset]}
+                  />
+                </View>
+                {submitted && passwordError ? <Text style={styles.errorText}>{passwordError}</Text> : null}
+              </View>
+
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Confirmation du mot de passe</Text>
+                <View style={[styles.inputField, submitted && confirmError && styles.fieldError]}>
+                  <MaterialIcons name="lock-outline" size={22} color={colors.outline} />
+                  <TextInput
+                    value={passwordConfirmation}
+                    onChangeText={setPasswordConfirmation}
+                    placeholder="Retapez le mot de passe"
+                    placeholderTextColor="#4b5563"
+                    secureTextEntry
+                    returnKeyType="done"
+                    style={[styles.input, styles.webInputReset]}
+                  />
+                </View>
+                {submitted && confirmError ? <Text style={styles.errorText}>{confirmError}</Text> : null}
+              </View>
+
+              <AppButton label="Continuer" icon="arrow-forward" onPress={isValid ? continueToNextStep : () => setSubmitted(true)} style={{ marginTop: 18, opacity: isValid ? 1 : 0.45 }} />
               <Text style={styles.step}>Étape 2 sur 5</Text>
             </View>
           </ScrollView>
@@ -100,6 +178,42 @@ export function ProfileScreen({ navigation }: Props) {
       </SafeAreaView>
     </ImageBackground>
   );
+}
+
+function validateFirstName(value: string) {
+  const trimmed = value.trim();
+  const valid = /^\p{L}+(?:[ -]\p{L}+)*$/u.test(trimmed);
+  if (trimmed.length < 2 || trimmed.length > 50 || !valid) {
+    return "Le prénom ne peut contenir que des lettres, un tiret ou un espace entre les lettres";
+  }
+  return "";
+}
+
+function validateBirthDate(value: string) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
+  if (!match) return "Veuillez entrer une date de naissance valide";
+  const day = Number(match[1]);
+  const month = Number(match[2]);
+  const year = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
+    return "Veuillez entrer une date de naissance valide";
+  }
+  const today = new Date();
+  if (date > today) return "La date de naissance ne peut pas être dans le futur";
+  let age = today.getFullYear() - year;
+  const beforeBirthday = today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day);
+  if (beforeBirthday) age -= 1;
+  if (age < 18) return "Vous devez avoir au moins 18 ans pour utiliser cette application";
+  if (age > 90) return "Veuillez entrer une date de naissance valide";
+  return "";
+}
+
+function validatePassword(value: string) {
+  if (value.length < 6 || !/\p{L}/u.test(value) || !/\d/.test(value)) {
+    return "Le mot de passe doit contenir au moins 6 caractères dont une lettre et un chiffre";
+  }
+  return "";
 }
 
 const styles = StyleSheet.create({
@@ -148,6 +262,8 @@ const styles = StyleSheet.create({
   },
   title: { ...type.h1Mobile, fontFamily: fonts.heading, color: colors.onSurface, textAlign: "center" },
   copy: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", marginBottom: 18 },
+  fieldGroup: { marginBottom: 16 },
+  fieldLabel: { ...type.label, fontFamily: fonts.body, color: colors.onSurface, marginBottom: 8, paddingLeft: 4 },
   inputField: {
     minHeight: 58,
     flexDirection: "row",
@@ -156,38 +272,33 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceContainerLow,
     borderRadius: radius.lg,
     paddingHorizontal: 14,
-    marginBottom: 14,
     borderWidth: 1,
     borderColor: colors.outlineVariant,
   },
-  label: { ...type.labelSm, fontFamily: fonts.body, color: colors.onSurfaceVariant },
   input: { ...type.bodyLg, fontFamily: fonts.body, color: colors.onSurface, padding: 0, flex: 1 },
   webInputReset: { outlineStyle: "none", outlineWidth: 0, boxShadow: "none", borderWidth: 0, backgroundColor: "transparent" } as never,
-  cityBlock: { marginBottom: 18, zIndex: 2 },
-  cityList: { borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surfaceContainerLowest, overflow: "hidden" },
+  cityBlock: { zIndex: 2 },
+  cityList: { borderWidth: 1, borderColor: colors.outline, backgroundColor: colors.surfaceContainerLowest, overflow: "hidden", marginBottom: 8 },
   cityTitle: { ...type.bodyLg, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", paddingTop: 6, paddingBottom: 2 },
   cityOption: { minHeight: 36, justifyContent: "center", paddingHorizontal: 60 },
+  cityOptionHover: { backgroundColor: "#d2d2d2" },
   cityOptionActive: { backgroundColor: "#888888" },
   cityText: { fontSize: 20, lineHeight: 28, fontFamily: fonts.body, color: "#000000" },
   cityTextActive: { color: colors.onPrimary, fontWeight: "700" },
   citySelect: {
-    minHeight: 70,
+    minHeight: 58,
     flexDirection: "row",
     alignItems: "center",
-    gap: 14,
-    borderWidth: 2,
-    borderColor: colors.primary,
-    borderRadius: 22,
-    paddingHorizontal: 18,
-    backgroundColor: colors.surfaceContainerLowest,
-    marginTop: 4,
-    ...shadow.card,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.lg,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surfaceContainerLow,
   },
   cityValue: { ...type.bodyLg, fontFamily: fonts.body, color: colors.onSurface, flex: 1 },
-  segments: { flexDirection: "row", padding: 4, backgroundColor: colors.surfaceContainerHigh, borderRadius: radius.full, marginTop: 8 },
-  segment: { flex: 1, alignItems: "center", justifyContent: "center", paddingVertical: 10, borderRadius: radius.full },
-  segmentActive: { backgroundColor: colors.secondaryContainer },
-  segmentText: { ...type.labelSm, fontFamily: fonts.body, color: colors.onSurfaceVariant },
-  segmentTextActive: { color: colors.onSecondaryContainer },
+  placeholderText: { color: colors.outline },
+  fieldError: { borderColor: colors.error, backgroundColor: "#fff5f5" }, // fond rose très clair pour garder placeholder lisible
+  errorText: { ...type.labelSm, fontFamily: fonts.body, color: colors.error, marginTop: 6, paddingLeft: 4 },
   step: { ...type.labelSm, fontFamily: fonts.body, textAlign: "center", color: colors.onSurfaceVariant, marginTop: 16 },
 });

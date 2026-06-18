@@ -1,13 +1,13 @@
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import { MaterialIcons } from "@expo/vector-icons";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, fonts, radius, shadow } from "../theme";
+import { colors, fonts, radius } from "../theme";
 
 const icons: Record<string, keyof typeof MaterialIcons.glyphMap> = {
   Dashboard: "home",
   Crops: "eco",
-  Weather: "wb-sunny",
-  Alerts: "notifications",
+  Weather: "cloud-queue", // Updated icon to match mockup
+  Alerts: "notifications-none", // Updated to match mockup
   Settings: "settings",
 };
 
@@ -22,10 +22,12 @@ export function BottomTabs({ state, descriptors, navigation }: BottomTabBarProps
           <Pressable
             key={route.key}
             onPress={() => navigation.navigate(route.name)}
-            style={[styles.item, focused && styles.active]}
+            style={styles.itemContainer}
           >
-            <MaterialIcons name={icons[route.name]} size={22} color={focused ? colors.onSecondaryContainer : colors.onSurfaceVariant} />
-            <Text style={[styles.label, focused && styles.activeLabel]}>{label}</Text>
+            <View style={[styles.item, focused && styles.itemActive]}>
+              <MaterialIcons name={icons[route.name]} size={26} color={focused ? colors.onSurface : colors.onSurfaceVariant} />
+              <Text style={[styles.label, focused && styles.activeLabel]}>{label}</Text>
+            </View>
           </Pressable>
         );
       })}
@@ -35,21 +37,28 @@ export function BottomTabs({ state, descriptors, navigation }: BottomTabBarProps
 
 const styles = StyleSheet.create({
   wrap: {
-    position: "absolute",
-    left: 12,
-    right: 12,
-    bottom: 12,
-    height: 76,
-    borderRadius: 28,
-    backgroundColor: colors.surfaceContainerLowest,
+    height: 80,
+    backgroundColor: "#f6f8f3", // Light beige/green from mockup
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 8,
-    ...shadow.lift,
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingBottom: 16,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(0,0,0,0.03)",
   },
-  item: { minWidth: 58, minHeight: 54, alignItems: "center", justifyContent: "center", borderRadius: radius.full, paddingHorizontal: 8 },
-  active: { backgroundColor: colors.secondaryContainer, paddingHorizontal: 14 },
-  label: { fontSize: 10, lineHeight: 14, fontWeight: "700", fontFamily: fonts.body, color: colors.onSurfaceVariant, marginTop: 2 },
-  activeLabel: { color: colors.onSecondaryContainer },
+  itemContainer: { flex: 1, alignItems: "center", justifyContent: "center" },
+  item: { 
+    alignItems: "center", 
+    justifyContent: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 20,
+    borderRadius: 30, // Large border radius for pill shape
+  },
+  itemActive: {
+    backgroundColor: colors.secondary, // Bright orange from mockup
+  },
+  label: { fontSize: 12, fontFamily: fonts.bodyMedium, color: colors.onSurfaceVariant, marginTop: 4 },
+  activeLabel: { color: colors.onSurface, fontFamily: fonts.heading }, // Dark text on active orange tab
 });
