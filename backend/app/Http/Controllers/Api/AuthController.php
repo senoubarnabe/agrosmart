@@ -18,10 +18,11 @@ class AuthController extends Controller
     public function register(AuthRegisterRequest $request)
     {
         $data = $request->validated();
+        $data['date_naissance'] = $request->date_naissance; // Get the formatted Y-m-d date
         $data['langue'] = $data['langue'] ?? 'fr';
         $data['source_donnees'] = $data['source_donnees'] ?? 'simulation';
         $data['mot_de_passe'] = Hash::make($data['password']);
-        $data['password'] = $data['mot_de_passe'];
+        // Let the model cast handle the hashing for 'password' column
 
         $user = User::create($data);
         $token = $user->createToken('react-native')->plainTextToken;
@@ -47,6 +48,30 @@ class AuthController extends Controller
         $token = $user->createToken('react-native')->plainTextToken;
 
         return ApiResponseService::success('Connexion reussie', compact('user', 'token'));
+    }
+
+    public function updateProfile(Request $request)
+    {
+        $request->validate([
+            'prenom' => ['nullable', 'string', 'max:50'],
+            'region' => ['nullable', 'string'],
+            'password' => ['nullable', 'string', 'min:6'],
+        ]);
+
+        $user = $request->user();
+        if ($request->filled('prenom')) {
+            $user->prenom = $request->prenom;
+        }
+        if ($request->filled('region')) {
+            $user->region = $request->region;
+        }
+        if ($request->filled('password')) {
+            $user->password = $request->password;
+            $user->mot_de_passe = \Illuminate\Support\Facades\Hash::make($request->password);
+        }
+        $user->save();
+
+        return ApiResponseService::success('Profil mis à jour', ['user' => $user]);
     }
 
     public function logout(Request $request)

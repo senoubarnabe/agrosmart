@@ -121,7 +121,7 @@ export function WeatherScreen({ navigation }: Props) {
             </ScrollView>
 
             {/* Dynamic styles based on impact state */}
-            <Pressable onPress={() => navigation.navigate("Program")} style={[styles.impactCard, { backgroundColor: impact.colors.bg }]}>
+            <Pressable onPress={() => navigation.navigate("ManualProgramming")} style={[styles.impactCard, { backgroundColor: impact.colors.bg }]}>
               <View style={[styles.warningBox, { backgroundColor: impact.colors.iconBg }]}>
                 <WeatherAnimation type={impact.animationType as any} color={impact.colors.iconColor} flashColor={impact.colors.label} />
               </View>
@@ -231,12 +231,12 @@ function weatherIcon(icon?: string) {
 }
 
 function buildImpact(meteo: WeatherPayload | null, colors: any) {
-  const tomorrow = meteo?.daily?.[0];
+  const tomorrow = meteo?.daily?.[1] || meteo?.daily?.[0];
   const hot = (tomorrow?.temp_max || 0) >= 35;
   const rainy = (tomorrow?.rain_probability || 0) >= 50;
   const windy = (meteo?.current?.wind_kmh || 0) >= 25;
   const storm = (meteo?.current?.wind_kmh || 0) >= 40 || ((tomorrow?.rain_probability || 0) >= 80 && windy);
-  const cloudy = (meteo?.current?.weather_id || 800) > 800 && (meteo?.current?.weather_id || 800) < 900; // Clouds
+  const cloudy = (meteo?.current?.description || 800) > 800 && (meteo?.current?.description || 800) < 900; // Clouds
 
   if (storm) {
     return { 

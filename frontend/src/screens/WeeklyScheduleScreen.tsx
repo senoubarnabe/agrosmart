@@ -3,7 +3,6 @@ import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StaticAppBottomBar } from "../components/StaticAppBottomBar";
 import { useOnboarding } from "../data/onboardingState";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import { AgrosmartService } from "../services/AgrosmartService";
@@ -121,8 +120,6 @@ export function WeeklyScheduleScreen({ navigation, route }: Props) {
           </Pressable>
         </View>
       </ScrollView>
-
-      <StaticAppBottomBar navigation={navigation} active="Crops" />
     </SafeAreaView>
   );
 }
@@ -252,17 +249,17 @@ function formatDayTitle(date: string, fallback?: string) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
-  scroll: { width: "100%", maxWidth: 430, alignSelf: "center", paddingHorizontal: spacing.mobile, paddingBottom: 124 },
+  scroll: { width: "100%", maxWidth: 430, alignSelf: "center", paddingHorizontal: spacing.mobile, paddingBottom: 40 },
   header: { height: 64, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 },
   headerButton: { width: 44, height: 44, borderRadius: radius.full, alignItems: "center", justifyContent: "center" },
-  headerTitle: { ...type.h1Mobile, fontFamily: fonts.heading, color: colors.primary, flex: 1, textAlign: "center" },
+  headerTitle: { fontSize: 24, lineHeight: 30, fontFamily: fonts.heading, color: colors.primary, flex: 1, textAlign: "center" },
   avatar: { width: 42, height: 42, borderRadius: 21, borderWidth: 2, borderColor: colors.primaryFixed },
   filters: { marginBottom: 22 },
   filtersContent: { flexDirection: "row", gap: 8, paddingRight: 8 },
   filterPill: { flexDirection: "row", alignItems: "center", gap: 6, borderRadius: radius.full, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, paddingHorizontal: 13, paddingVertical: 8 },
-  filterPillActive: { backgroundColor: colors.secondaryContainer, borderColor: colors.secondaryContainer },
+  filterPillActive: { backgroundColor: colors.secondary, borderColor: colors.secondary },
   filterText: { ...type.labelSm, fontFamily: fonts.body, color: colors.onSurfaceVariant, letterSpacing: 0.6 },
-  filterTextActive: { color: colors.onSecondaryContainer },
+  filterTextActive: { color: "#ffffff", fontWeight: "700" },
   stateBox: { minHeight: 220, borderRadius: radius.card, backgroundColor: colors.surfaceContainerLowest, alignItems: "center", justifyContent: "center", gap: 10, padding: 18, ...shadow.card },
   stateText: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center" },
   emptyCard: { borderRadius: radius.card, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, padding: 24, alignItems: "center", gap: 8, ...shadow.card },

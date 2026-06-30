@@ -7,6 +7,8 @@ use App\Http\Requests\CultureRequest;
 use App\Http\Resources\CultureResource;
 use App\Models\BesoinHydrique;
 use App\Models\Culture;
+use App\Models\DecisionArrosage;
+use App\Models\HistoriqueArrosage;
 use App\Models\Parcelle;
 use App\Services\ApiResponseService;
 use App\Services\ProgrammeArrosageService;
@@ -301,59 +303,146 @@ class CultureController extends Controller
     private function wateringCalendar(Culture $culture, mixed $decision): array
     {
         $programmes = $culture->programmesArrosage()
-            ->whereDate('date_fin_semaine', '>=', today())
+            ->whereDate('date_fin_semaine', '>=', today()->startOfWeek())
             ->orderBy('semaine_numero')
-            ->limit(2)
+            ->limit(3)
             ->get();
 
+        // Récupérer les arrosages réels effectués cette semaine
+        $arrosagesFaits = HistoriqueArrosage::where('culture_id', $culture->id)
+            ->whereDate('debut_arrosage', '>=', today()->startOfWeek())
+            ->get()
+            ->map(fn ($h) => Carbon::parse($h->debut_arrosage))
+            ->toArray();
+
+        $seen = []; // dédoublonnage par (date, heure)
         $calendar = [];
 
-        foreach ($programmes as $programme) {
-            $start = Carbon::parse($programme->date_debut_semaine);
-            if ($start->lessThan(today())) {
-                $start = today();
+        // On génère exactement les 7 jours de la semaine courante (Lundi -> Dimanche)
+        $startOfWeek = today()->startOfWeek();
+        $endOfWeek = today()->endOfWeek();
+
+        for ($date = $startOfWeek->copy(); $date->lessThanOrEqualTo($endOfWeek); $date->addDay()) {
+            // Trouver le programme correspondant à cette date
+            $programme = $programmes->first(function ($p) use ($date) {
+                return Carbon::parse($p->date_debut_semaine)->lessThanOrEqualTo($date)
+                    && Carbon::parse($p->date_fin_semaine)->greaterThanOrEqualTo($date);
+            });
+
+            if (!$programme) {
+                continue;
             }
-            $end = Carbon::parse($programme->date_fin_semaine);
+
             $frequence = max(1, (int) $programme->frequence_par_jour);
             $times = $frequence >= 2 ? ['06:00', '18:00'] : ['18:00'];
             $volumeSession = round((float) $programme->volume_journalier_litres / $frequence, 2);
 
-            for ($date = $start->copy(); $date->lessThanOrEqualTo($end) && count($calendar) < 10; $date->addDay()) {
-                foreach ($times as $time) {
-                    $calendar[] = [
-                        'date' => $date->toDateString(),
-                        'jour' => $this->dayLabel($date),
-                        'heure' => $time,
-                        'type' => 'arrosage',
-                        'titre' => 'Arrosage automatique',
-                        'description' => sprintf('%s · %s L', $this->formatStage($programme->stade), number_format($volumeSession, 0, ',', ' ')),
-                        'volume_litres' => $volumeSession,
-                        'stade' => $this->formatStage($programme->stade),
-                        'source' => $programme->recalcule_apres_pluie ? 'Programme recalculé après pluie' : 'Base agronomique',
-                    ];
-
-                    if (count($calendar) >= 10) {
-                        break;
-                    }
+            foreach ($times as $time) {
+                $key = $date->toDateString() . '_' . $time;
+                if (isset($seen[$key])) {
+                    continue;
                 }
+                $seen[$key] = true;
+
+                $eventDateTime = $date->toDateString() . ' ' . $time;
+                $eventHour = (int) explode(':', $time)[0];
+
+                // Vérifier s'il y a un arrosage réel à cette date ET dans la même tranche horaire (±2h)
+                $fait = collect($arrosagesFaits)->contains(function (Carbon $arrosageDate) use ($date, $eventHour) {
+                    if (!$arrosageDate->isSameDay($date)) return false;
+                    $arrosageHour = (int) $arrosageDate->format('H');
+                    return abs($arrosageHour - $eventHour) <= 2; // Tolérance de 2h
+                });
+
+                $eventDateObj = Carbon::parse($eventDateTime);
+                $isPast = $eventDateObj->lessThan(now());
+                
+                $statut = 'a_venir';
+                if ($fait) {
+                    $statut = 'fait';
+                } elseif ($isPast) {
+                    $statut = 'manque';
+                }
+
+                $calendar[] = [
+                    'date'          => $date->toDateString(),
+                    'jour'          => $this->dayLabel($date),
+                    'heure'         => $time,
+                    'type'          => 'arrosage',
+                    'titre'         => 'Arrosage automatique',
+                    'description'   => sprintf('%s · %s L', $this->formatStage($programme->stade), number_format($volumeSession, 0, ',', ' ')),
+                    'volume_litres' => $volumeSession,
+                    'stade'         => $this->formatStage($programme->stade),
+                    'source'        => $programme->recalcule_apres_pluie ? 'Programme recalculé après pluie' : 'Base agronomique',
+                    'statut'        => $statut,
+                ];
             }
         }
 
         if ($decision && $decision->type_decision === 'arrosage_urgent') {
             array_unshift($calendar, [
-                'date' => today()->toDateString(),
-                'jour' => "Aujourd'hui",
-                'heure' => now()->format('H:i'),
-                'type' => 'urgent',
-                'titre' => 'Arrosage urgent',
-                'description' => $decision->raison,
+                'date'          => today()->toDateString(),
+                'jour'          => "Aujourd'hui",
+                'heure'         => now()->format('H:i'),
+                'type'          => 'urgent',
+                'titre'         => 'Arrosage urgent',
+                'description'   => $decision->raison,
                 'volume_litres' => (float) $decision->volume_litres,
-                'stade' => null,
-                'source' => 'Moteur de décision',
+                'stade'         => null,
+                'source'        => 'Moteur de décision',
+                'statut'        => 'fait',
             ]);
         }
 
-        return array_slice($calendar, 0, 10);
+        // Ajouter les arrosages manuels programmés par l'utilisateur (distincts du programme intelligent)
+        $manuels = DecisionArrosage::where('parcelle_id', $culture->parcelle_id)
+            ->where('raison', 'Programmation manuelle via l\'application')
+            ->whereDate('created_at', '>=', today()->startOfWeek())
+            ->whereDate('created_at', '<=', today()->endOfWeek())
+            ->get();
+
+        foreach ($manuels as $manuelDecision) {
+            $heureProgr = Carbon::parse($manuelDecision->heure_programmee);
+            $dateStr = $heureProgr->toDateString();
+            $heureStr = $heureProgr->format('H:i');
+
+            // Vérifier si c'est déjà dans le calendrier auto (même date/heure)
+            $dejaPresent = collect($calendar)->contains(fn ($c) => $c['date'] === $dateStr && $c['heure'] === $heureStr && $c['type'] === 'arrosage');
+            if ($dejaPresent) continue;
+
+            $statutManuel = 'a_venir';
+            if ($manuelDecision->executee) {
+                // Vérifier si c'est une annulation intelligente
+                if (str_contains($manuelDecision->raison ?? '', 'Annulé automatiquement') || str_contains($manuelDecision->raison ?? '', 'Expiré')) {
+                    $statutManuel = 'annule';
+                } else {
+                    $statutManuel = 'fait';
+                }
+            } elseif ($heureProgr->lessThan(now())) {
+                $statutManuel = 'manque';
+            }
+
+            $calendar[] = [
+                'date'          => $dateStr,
+                'jour'          => $this->dayLabel(Carbon::parse($dateStr)),
+                'heure'         => $heureStr,
+                'type'          => 'manuel',
+                'titre'         => 'Arrosage manuel',
+                'description'   => sprintf('%s L · Programmé manuellement', number_format((float) $manuelDecision->volume_litres, 0, ',', ' ')),
+                'volume_litres' => (float) $manuelDecision->volume_litres,
+                'stade'         => null,
+                'source'        => 'Programmation manuelle',
+                'statut'        => $statutManuel,
+            ];
+        }
+
+        // Trier par date puis heure
+        usort($calendar, function ($a, $b) {
+            $cmp = strcmp($a['date'], $b['date']);
+            return $cmp !== 0 ? $cmp : strcmp($a['heure'], $b['heure']);
+        });
+
+        return array_values($calendar);
     }
 
     private function harvestForecast(Culture $culture, ?Parcelle $parcelle, int $progression): array

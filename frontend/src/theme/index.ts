@@ -35,6 +35,14 @@ export const colors = {
   onErrorContainer: "#93000a",
   background: "#f6f8f3", // Light green/beige background from mockups
   water: "#4aa7ff",
+  
+  // Material 3 mapped fixed colors
+  primaryFixed: "#c4ffd0",
+  primaryFixedDim: "#90d689",
+  onPrimaryFixed: "#002104",
+  secondaryFixed: "#ffddb3",
+  secondaryFixedDim: "#ffb45e",
+  onSecondaryFixed: "#291800",
 };
 
 export const spacing = {

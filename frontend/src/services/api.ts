@@ -2,11 +2,15 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import axios from "axios";
 import { Platform } from "react-native";
 
-const LAN_BASE_URL = "http://192.168.1.199:8000/api/v1";
+const LAN_BASE_URL = "http://192.168.0.100:8000/api/v1";
 
-const DEFAULT_BASE_URL = Platform.OS === "web"
-  ? "http://localhost:8000/api/v1"
-  : LAN_BASE_URL;
+const isRemoteWeb = Platform.OS === "web" && typeof window !== "undefined" && window.location?.hostname !== "localhost";
+
+const DEFAULT_BASE_URL = Platform.OS !== "web"
+  ? LAN_BASE_URL
+  : isRemoteWeb
+    ? LAN_BASE_URL
+    : "http://localhost:8000/api/v1";
 
 export const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL || DEFAULT_BASE_URL;
 

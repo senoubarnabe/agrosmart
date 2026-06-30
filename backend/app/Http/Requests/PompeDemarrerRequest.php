@@ -22,7 +22,7 @@ class PompeDemarrerRequest extends FormRequest
     {
         return [
             'parcelle_id' => ['required', 'exists:parcelles,id'],
-            'duree_minutes' => ['required', 'integer', 'min:1', 'max:240'],
+            'duree_minutes' => ['required', 'numeric', 'min:0.01', 'max:240'],
             'volume_litres' => ['nullable', 'numeric', 'min:1'],
         ];
     }

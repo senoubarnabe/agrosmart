@@ -18,6 +18,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login']);
 
     Route::middleware('auth:sanctum')->group(function () {
+        Route::put('/auth/profile', [AuthController::class, 'updateProfile']);
         Route::post('/auth/logout', [AuthController::class, 'logout']);
 
         Route::get('/parcelles', [ParcelleController::class, 'index']);
@@ -39,9 +40,14 @@ Route::prefix('v1')->group(function () {
         Route::get('/parcelles/{id}/capteurs/statut', [ConnexionCapteurController::class, 'statut']);
         Route::post('/parcelles/{id}/capteurs/simulation', [ConnexionCapteurController::class, 'simulation']);
 
+        Route::post('/parcelles/{parcelle_id}/pompe/verifier', [PompeController::class, 'verifierConditions']);
+        Route::post('/parcelles/{parcelle_id}/pompe/programmer', [PompeController::class, 'programmer']);
+        Route::get('/parcelles/{parcelle_id}/pompe/programmation-active', [PompeController::class, 'programmationActive']);
+        Route::post('/parcelles/{parcelle_id}/pompe/annuler-programmation', [PompeController::class, 'annulerProgrammation']);
         Route::post('/parcelles/{parcelle_id}/pompe/demarrer', [PompeController::class, 'demarrer']);
         Route::post('/parcelles/{parcelle_id}/pompe/arreter', [PompeController::class, 'arreter']);
         Route::get('/parcelles/{parcelle_id}/pompe/statut', [PompeController::class, 'statut']);
+        Route::get('/parcelles/{parcelle_id}/historique-arrosages', [PompeController::class, 'historique']);
 
         Route::get('/alertes', [AlerteController::class, 'index']);
         Route::patch('/alertes/{id}/lue', [AlerteController::class, 'marquerLue']);

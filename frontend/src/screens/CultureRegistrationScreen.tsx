@@ -1,7 +1,7 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useState } from "react";
-import { Image, ImageBackground, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, ImageBackground, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppButton } from "../components/AppButton";
 import { images } from "../data/mockData";
@@ -85,7 +85,7 @@ function validateCultureForm(cropName: string, durationWeeks: number, sowingDate
 }
 
 export function CultureRegistrationScreen({ navigation, route }: Props) {
-  const { firstName, city, birthDate, password, passwordConfirmation, crop, setCrop, sowingDate, setSowingDate, surface, setSurface, surfaceUnit, setSurfaceUnit } = useOnboarding();
+  const { firstName, city, phone, password, passwordConfirmation, crop, setCrop, sowingDate, setSowingDate, surface, setSurface, surfaceUnit, setSurfaceUnit } = useOnboarding();
   const mode = route.params?.mode;
   const [selectedIndex, setSelectedIndex] = useState(() => Math.max(0, cropTemplates.findIndex((item) => item.name === crop.name)));
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -93,10 +93,13 @@ export function CultureRegistrationScreen({ navigation, route }: Props) {
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [hardwareModalVisible, setHardwareModalVisible] = useState(false);
+  const [hardwareModalMessage, setHardwareModalMessage] = useState("");
   const selectedCrop = cropTemplates[selectedIndex];
   const validationErrors = validateCultureForm(crop.name, selectedCrop?.durationWeeks || 12, sowingDate, surface, surfaceUnit);
   const canGenerateProgram = Object.keys(validationErrors).length === 0;
   const visibleErrors = hasSubmitted ? validationErrors : {};
+
 
   const handleGenerateProgram = async () => {
     setHasSubmitted(true);
@@ -116,7 +119,7 @@ export function CultureRegistrationScreen({ navigation, route }: Props) {
         await AgrosmartService.registerAndSetup({
           firstName,
           city,
-          birthDate: birthDate || "1990-01-01",
+          phone: phone || "0153801870",
           password: password || "password123",
           passwordConfirmation: passwordConfirmation || "password123",
           cropName: crop.name,
@@ -132,7 +135,19 @@ export function CultureRegistrationScreen({ navigation, route }: Props) {
       }
     } catch (e: any) {
       console.error(e);
-      setSubmitError("Impossible de se connecter au backend. Vérifiez que Laravel est lancé.");
+      if (e.response?.status === 422) {
+        const errorMsg = e.response?.data?.message || "";
+        if (e.response?.data?.errors?.telephone) {
+          setSubmitError("Un compte est déjà associé à ce numéro de téléphone. Veuillez retourner à l'accueil pour vous connecter.");
+        } else if (errorMsg.toLowerCase().includes("déjà") || errorMsg.toLowerCase().includes("limite")) {
+          setHardwareModalMessage(errorMsg);
+          setHardwareModalVisible(true);
+        } else {
+          setSubmitError(errorMsg || "Données invalides, veuillez vérifier vos saisies.");
+        }
+      } else {
+        setSubmitError("Impossible de se connecter au backend. Vérifiez que Laravel est lancé.");
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -274,6 +289,23 @@ export function CultureRegistrationScreen({ navigation, route }: Props) {
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>
+
+      <Modal visible={hardwareModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconWrap}>
+              <MaterialIcons name="memory" size={32} color={colors.primary} />
+            </View>
+            <Text style={styles.modalTitle}>Limite matérielle</Text>
+            <Text style={styles.modalBody}>
+              {hardwareModalMessage}
+              {"\n\n"}
+              Votre boîtier AgroSmart actuel est conçu pour gérer une seule parcelle (1 secteur / 1 électrovanne). Pour ajouter d'autres cultures, vous devez faire évoluer votre installation vers un boîtier multi-secteurs.
+            </Text>
+            <AppButton label="J'ai compris" onPress={() => setHardwareModalVisible(false)} style={styles.modalButton} />
+          </View>
+        </View>
+      </Modal>
     </ImageBackground>
   );
 }
@@ -346,4 +378,10 @@ const styles = StyleSheet.create({
   ctaDisabled: { opacity: 0.45 },
   errorText: { fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.body, color: "#B3261E", marginTop: 6, marginBottom: 8, paddingLeft: 4 },
   step: { ...type.labelSm, fontFamily: fonts.body, textAlign: "center", color: colors.outline, marginTop: 14, textTransform: "uppercase" },
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center", padding: spacing.mobile, zIndex: 100 },
+  modalContent: { width: "100%", maxWidth: 360, backgroundColor: colors.surfaceContainerLowest, borderRadius: 24, padding: 24, alignItems: "center", ...shadow.lift },
+  modalIconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  modalTitle: { ...type.h2, fontFamily: fonts.heading, color: colors.onSurface, marginBottom: 12, textAlign: "center" },
+  modalBody: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", marginBottom: 24 },
+  modalButton: { width: "100%", minHeight: 54, borderRadius: radius.full },
 });

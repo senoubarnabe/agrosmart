@@ -28,7 +28,7 @@ type OnboardingState = {
   firstName: string;
   city: string;
   language: string;
-  birthDate: string;
+  phone: string;
   password: string;
   passwordConfirmation: string;
   profileImage: string;
@@ -40,7 +40,7 @@ type OnboardingState = {
   setFirstName: (value: string) => void;
   setCity: (value: string) => void;
   setLanguage: (value: string) => void;
-  setBirthDate: (value: string) => void;
+  setPhone:  (value: string) => void;
   setPassword: (value: string) => void;
   setPasswordConfirmation: (value: string) => void;
   setProfileImage: (value: string) => void;
@@ -96,7 +96,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
   const [firstName, setFirstName] = useState("");
   const [city, setCity] = useState("");
   const [language, setLanguage] = useState("Fran?ais");
-  const [birthDate, setBirthDate] = useState("");
+  const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [profileImage, setProfileImage] = useState(images.farmer);
@@ -131,7 +131,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         firstName,
         city,
         language,
-        birthDate,
+        phone,
         password,
         passwordConfirmation,
         profileImage,
@@ -143,7 +143,7 @@ export function OnboardingProvider({ children }: { children: ReactNode }) {
         setFirstName,
         setCity,
         setLanguage,
-        setBirthDate,
+        setPhone,
         setPassword,
         setPasswordConfirmation,
         setProfileImage,

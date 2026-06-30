@@ -4,14 +4,14 @@ import { BottomTabScreenProps } from "@react-navigation/bottom-tabs";
 import { CompositeScreenProps, useFocusEffect } from "@react-navigation/native";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Animated, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppButton } from "../components/AppButton";
 import { AppHeader } from "../components/AppHeader";
 import { Screen } from "../components/Screen";
 import { images } from "../data/mockData";
 import type { MainTabParamList, RootStackParamList } from "../navigation/RootNavigator";
 import { AgrosmartService } from "../services/AgrosmartService";
-import { colors, fonts, radius, shadow, spacing } from "../theme";
+import { colors, fonts, radius, shadow, spacing, type } from "../theme";
 
 type Props = CompositeScreenProps<BottomTabScreenProps<MainTabParamList, "Crops">, NativeStackScreenProps<RootStackParamList>>;
 type CropApi = {
@@ -40,7 +40,13 @@ const CROP_IMAGES: Record<string, string> = {
 };
 
 function imageForCulture(type: string) {
-  return CROP_IMAGES[type?.toLowerCase()] || images.tomatoes;
+  const t = type?.toLowerCase() || "";
+  if (t.includes("piment")) return { uri: images.chili };
+  if (t.includes("oignon")) return { uri: images.onion };
+  if (t.includes("laitue")) return { uri: images.lettuce };
+  if (t.includes("mais") || t.includes("maïs")) return { uri: images.corn };
+  if (t.includes("carotte")) return { uri: images.carrot };
+  return { uri: images.tomatoes };
 }
 
 // ── Per-card health colors ────────────────────────────────────────────
@@ -57,15 +63,17 @@ export function CropsScreen({ navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const [hardwareModalVisible, setHardwareModalVisible] = useState(false);
 
   const loadCultures = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
       const data = await AgrosmartService.getCultures();
-      setCultures(data?.cultures || []);
-      setTotalActives(data?.total_actives || 0);
-      setParcellesDisponibles(data?.parcelles_disponibles || 0);
+      const loadedCultures = Array.isArray(data) ? data : (data?.cultures || []);
+      setCultures(loadedCultures);
+      setTotalActives(Array.isArray(data) ? loadedCultures.length : (data?.total_actives || loadedCultures.length));
+      setParcellesDisponibles(Array.isArray(data) ? 0 : (data?.parcelles_disponibles || 0));
       Animated.timing(fadeAnim, { toValue: 1, duration: 450, useNativeDriver: true }).start();
     } catch {
       setError("Impossible de charger vos cultures.");
@@ -78,7 +86,7 @@ export function CropsScreen({ navigation }: Props) {
   useFocusEffect(useCallback(() => { loadCultures(); }, [loadCultures]));
 
   return (
-    <Screen>
+    <Screen contentStyle={{ paddingHorizontal: 16 }}>
       <AppHeader />
 
       {/* Heading */}
@@ -129,8 +137,9 @@ export function CropsScreen({ navigation }: Props) {
                   {/* Top section: image + details */}
                   <View style={styles.cardTop}>
                     <Image
-                      source={{ uri: imageForCulture(culture.type_culture) }}
+                      source={imageForCulture(culture.type_culture)}
                       style={styles.cropImg}
+                      resizeMode="cover"
                     />
                     <View style={styles.cardInfo}>
                       <View style={styles.nameBadgeRow}>
@@ -149,13 +158,13 @@ export function CropsScreen({ navigation }: Props) {
                         <Text style={[styles.healthText, { color: hc.text }]}>{culture.sante}</Text>
                       </View>
 
-                      <View style={styles.progressHeader}>
+                      <View style={styles.progressRow}>
                         <Text style={styles.progressLabel}>
                           Croissance : Semaine {culture.semaine_actuelle}/{culture.cycle_semaines}
                         </Text>
-                        <Text style={styles.progressPct}>{culture.progression}%</Text>
+                        <Text style={styles.progressVal}>{culture.progression}%</Text>
                       </View>
-                      <View style={styles.progressTrack}>
+                      <View style={styles.progressBar}>
                         <View style={[styles.progressFill, { width: `${culture.progression}%` }]} />
                       </View>
                     </View>
@@ -163,28 +172,28 @@ export function CropsScreen({ navigation }: Props) {
 
                   {/* Bottom section: watering + soil humidity */}
                   <View style={styles.cardBottom}>
-                    <View style={styles.stat}>
+                    <View style={styles.statLeft}>
                       <View style={[styles.statIconOrange, culture.alerte && culture.prochain_arrosage === "Immédiat" && styles.statIconUrgent]}>
                         <MaterialIcons 
                           name={culture.alerte && culture.prochain_arrosage === "Immédiat" ? "schedule" : "water-drop"} 
-                          size={18} 
+                          size={16} 
                           color={culture.alerte && culture.prochain_arrosage === "Immédiat" ? colors.error : "#ea580c"} 
                         />
                       </View>
-                      <View>
-                        <Text style={styles.statLabel}>PROCHAIN ARROSAGE</Text>
-                        <Text style={[styles.statValue, culture.alerte && culture.prochain_arrosage === "Immédiat" && { color: colors.error }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>PROCHAIN ARROSAGE</Text>
+                        <Text style={[styles.statValue, culture.alerte && culture.prochain_arrosage === "Immédiat" && { color: colors.error }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
                           {culture.prochain_arrosage}
                         </Text>
                       </View>
                     </View>
-                    <View style={styles.stat}>
+                    <View style={styles.statRight}>
                       <View style={styles.statIconGreen}>
-                        <MaterialIcons name={culture.alerte && culture.prochain_arrosage === "Immédiat" ? "grass" : "device-thermostat"} size={18} color={colors.primary} />
+                        <MaterialIcons name={culture.alerte && culture.prochain_arrosage === "Immédiat" ? "grass" : "device-thermostat"} size={16} color={colors.primary} />
                       </View>
-                      <View>
-                        <Text style={styles.statLabel}>HUMIDITÉ SOL</Text>
-                        <Text style={styles.statValue}>{culture.humidite_sol?.texte || "En attente"}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.statLabel} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>HUMIDITÉ SOL</Text>
+                        <Text style={styles.statValue} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>{culture.humidite_sol?.texte || "En attente"}</Text>
                       </View>
                     </View>
                   </View>
@@ -199,7 +208,7 @@ export function CropsScreen({ navigation }: Props) {
           label="Ajouter une culture"
           icon="add-circle-outline"
           iconPosition="left"
-          onPress={() => navigation.navigate("CultureRegistration", { mode: "addParcel" })}
+          onPress={() => setHardwareModalVisible(true)}
           style={{ marginTop: 8, marginBottom: 8 }}
         />
         <Text style={styles.countText}>
@@ -220,6 +229,23 @@ export function CropsScreen({ navigation }: Props) {
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={hardwareModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={styles.modalIconWrap}>
+              <MaterialIcons name="memory" size={32} color={colors.primary} />
+            </View>
+            <Text style={styles.modalTitle}>Limite matérielle</Text>
+            <Text style={styles.modalBody}>
+              Vous avez déjà une culture en cours de suivi.
+              {"\n\n"}
+              Votre boîtier AgroSmart actuel est conçu pour gérer une seule parcelle (1 secteur / 1 électrovanne). Pour ajouter d'autres cultures, vous devez faire évoluer votre installation vers un boîtier multi-secteurs.
+            </Text>
+            <AppButton label="J'ai compris" onPress={() => setHardwareModalVisible(false)} style={styles.modalButton} />
+          </View>
+        </View>
+      </Modal>
     </Screen>
   );
 }
@@ -229,7 +255,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: spacing.mobile,
     paddingBottom: 16,
   },
   title: { fontSize: 28, fontFamily: fonts.heading, color: colors.onSurface },
@@ -237,19 +262,19 @@ const styles = StyleSheet.create({
   filterBtn: {
     width: 44,
     height: 44,
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     backgroundColor: colors.surfaceContainerHigh,
     alignItems: "center",
     justifyContent: "center",
   },
 
-  scroll: { paddingHorizontal: spacing.mobile, paddingBottom: 40 },
+  scroll: { paddingBottom: 40 },
 
   stateBox: { alignItems: "center", justifyContent: "center", gap: 12, paddingVertical: 60 },
   stateText: { fontSize: 14, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center" },
 
   emptyCard: {
-    borderRadius: radius.card,
+    borderRadius: radius.xl,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.outline,
@@ -265,7 +290,7 @@ const styles = StyleSheet.create({
   // Crop card
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.card,
+    borderRadius: radius.xl,
     borderWidth: 1,
     borderColor: colors.outline,
     marginBottom: 16,
@@ -278,45 +303,39 @@ const styles = StyleSheet.create({
   cropImg: { 
     width: 100, 
     height: 100, 
-    borderRadius: radius.md, 
-    backgroundColor: "#e8f0e1", // Vert sauge/pistache doux
+    borderRadius: radius.lg, 
+    backgroundColor: "#e8f0e1",
     borderWidth: 1,
-    borderColor: "rgba(22, 101, 52, 0.08)", // Bordure très légère, teintée en vert
+    borderColor: "rgba(22, 101, 52, 0.08)",
   },
 
   cardInfo: { flex: 1, minWidth: 0, justifyContent: "space-between" },
-  nameBadgeRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
-  cropName: { fontSize: 22, fontFamily: fonts.heading, color: colors.onSurface, flex: 1 },
-  stageBadge: { backgroundColor: "#fce7f3", borderRadius: radius.md, paddingHorizontal: 10, paddingVertical: 4, flexShrink: 0 },
+  nameBadgeRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 6 },
+  cropName: { fontSize: 20, fontFamily: fonts.heading, color: colors.onSurface, flex: 1, flexShrink: 1 },
+  stageBadge: { backgroundColor: "#fce7f3", borderRadius: radius.md, paddingHorizontal: 8, paddingVertical: 4, flexShrink: 0 },
   stageBadgeAlert: { backgroundColor: "#fff7ed" },
-  stageText: { fontSize: 12, fontFamily: fonts.bodyMedium, color: "#9d174d" },
+  stageText: { fontSize: 13, fontFamily: fonts.bodyMedium, color: "#9d174d" },
   stageTextAlert: { color: "#c2410c" },
 
-  healthRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 },
+  healthRow: { flexDirection: "row", alignItems: "center", gap: 6, marginVertical: 4 },
   healthDot: { width: 8, height: 8, borderRadius: 4 },
-  healthText: { fontSize: 13, fontFamily: fonts.bodyMedium },
+  healthText: { fontSize: 14, fontFamily: fonts.body, color: colors.onSurfaceVariant },
 
-  progressHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10 },
-  progressLabel: { fontSize: 12, fontFamily: fonts.body, color: colors.onSurfaceVariant, flex: 1 },
-  progressPct: { fontSize: 13, fontFamily: fonts.heading, color: colors.onSurface },
-  progressTrack: { height: 8, borderRadius: 4, backgroundColor: colors.surfaceContainer, overflow: "hidden", marginTop: 6 },
-  progressFill: { height: "100%", borderRadius: 4, backgroundColor: "#4ade80" },
+  progressWrap: { gap: 6 },
+  progressBar: { height: 6, backgroundColor: colors.surfaceContainerHigh, borderRadius: 3, overflow: "hidden" },
+  progressFill: { height: "100%", backgroundColor: colors.primary, borderRadius: 4 },
+  progressRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  progressLabel: { fontSize: 13, fontFamily: fonts.body, color: colors.outline, flexShrink: 1 },
+  progressVal: { fontSize: 13, fontFamily: fonts.heading, color: colors.primary, flexShrink: 0 },
 
-  cardBottom: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(0,0,0,0.06)",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
-  },
-  stat: { flex: 1, flexDirection: "row", alignItems: "center", gap: 10 },
-  statIconOrange: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#fff7ed", alignItems: "center", justifyContent: "center" },
-  statIconGreen: { width: 36, height: 36, borderRadius: 18, backgroundColor: "#f0fdf4", alignItems: "center", justifyContent: "center" },
+  cardBottom: { flexDirection: "row", paddingVertical: 12, paddingHorizontal: 12, borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.04)" },
+  statLeft: { flex: 1.3, flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  statRight: { flex: 0.9, flexDirection: "row", alignItems: "flex-start", gap: 8 },
+  statIconOrange: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#fff7ed", alignItems: "center", justifyContent: "center", marginTop: 2 },
+  statIconGreen: { width: 32, height: 32, borderRadius: 16, backgroundColor: "#f0fdf4", alignItems: "center", justifyContent: "center", marginTop: 2 },
   statIconUrgent: { backgroundColor: "#fef2f2" },
-  statLabel: { fontSize: 10, fontFamily: fonts.heading, color: colors.onSurfaceVariant, letterSpacing: 0.5 },
-  statValue: { fontSize: 14, fontFamily: fonts.heading, color: colors.onSurface, marginTop: 2 },
+  statLabel: { fontSize: 11, fontFamily: fonts.heading, color: colors.onSurfaceVariant, letterSpacing: 0.5 },
+  statValue: { fontSize: 13, fontFamily: fonts.heading, color: colors.onSurface, marginTop: 4, flexShrink: 1 },
   statDivider: { width: 1, height: 36, backgroundColor: colors.outline },
 
   countText: { fontSize: 14, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", marginBottom: 20, marginTop: 8 },
@@ -325,7 +344,7 @@ const styles = StyleSheet.create({
   summaryCell: {
     flex: 1,
     backgroundColor: "#fff7ed",
-    borderRadius: radius.card,
+    borderRadius: radius.xl,
     padding: 16,
     alignItems: "center",
     gap: 6,
@@ -333,4 +352,11 @@ const styles = StyleSheet.create({
   summaryCellGreen: { backgroundColor: colors.surfaceContainerHigh },
   summaryLabel: { fontSize: 12, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center" },
   summaryValue: { fontSize: 22, fontFamily: fonts.heading, color: colors.onSurface },
+  
+  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.6)", justifyContent: "center", alignItems: "center", padding: spacing.mobile, zIndex: 100 },
+  modalContent: { width: "100%", maxWidth: 360, backgroundColor: colors.surfaceContainerLowest, borderRadius: 24, padding: 24, alignItems: "center", ...shadow.lift },
+  modalIconWrap: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center", marginBottom: 16 },
+  modalTitle: { ...type.h2, fontFamily: fonts.heading, color: colors.onSurface, marginBottom: 12, textAlign: "center" },
+  modalBody: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", marginBottom: 24 },
+  modalButton: { width: "100%", minHeight: 54, borderRadius: radius.full },
 });

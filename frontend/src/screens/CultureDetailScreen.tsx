@@ -1,9 +1,10 @@
 import { MaterialIcons } from "@expo/vector-icons";
 import { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, ImageBackground, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StaticAppBottomBar } from "../components/StaticAppBottomBar";
+
+import { PumpWarningModal } from "../components/PumpWarningModal";
 import { images } from "../data/mockData";
 import type { RootStackParamList } from "../navigation/RootNavigator";
 import { AgrosmartService } from "../services/AgrosmartService";
@@ -40,10 +41,14 @@ type CultureDetail = {
   calendrier_arrosage?: CalendarItem[];
 };
 
-export function CultureDetailScreen({ navigation, route }: Props) {
-  const [culture, setCulture] = useState<CultureDetail | null>(null);
+export function CultureDetailScreen({ route, navigation }: Props) {
+  const [culture, setCulture] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [programme, setProgramme] = useState<CalendarItem[]>([]);
+  const [warningVisible, setWarningVisible] = useState(false);
+  const [warningMessage, setWarningMessage] = useState("");
+  const [isPumpActive, setIsPumpActive] = useState(false);
 
   const load = async () => {
     if (!route.params?.cultureId) {
@@ -57,6 +62,8 @@ export function CultureDetailScreen({ navigation, route }: Props) {
       setError(null);
       const data = await AgrosmartService.getCulture(route.params.cultureId);
       setCulture(data);
+      const pump = await AgrosmartService.getPumpStatus().catch(() => null);
+      setIsPumpActive(pump?.active == null ? false : Boolean(pump.active));
     } catch {
       setError("Impossible de charger le détail de cette culture.");
     } finally {
@@ -172,21 +179,62 @@ export function CultureDetailScreen({ navigation, route }: Props) {
               </View>
 
               <View style={styles.scheduleStack}>
-                {schedule.slice(0, 3).map((item, index) => (
+                {schedule.slice(0, 3).map((item: any, index: number) => (
                   <ScheduleRow key={`${item.date}-${item.heure}-${index}`} item={item} active={index === 0} muted={index === 2} />
                 ))}
                 {schedule.length === 0 ? <Text style={styles.emptyProgram}>Aucun programme généré pour le moment.</Text> : null}
+                <Pressable onPress={async () => {
+                  if (isPumpActive) {
+                    try {
+                      await AgrosmartService.stopPump();
+                      setIsPumpActive(false);
+                    } catch (e) {
+                      console.log("Erreur arret", e);
+                      Alert.alert("Erreur", "Impossible d'arrêter la pompe.");
+                    }
+                    return;
+                  }
+
+                  try {
+                    const check = await AgrosmartService.checkPumpConditions();
+                    if (check?.status === 'warning') {
+                      setWarningMessage(check.message);
+                      setWarningVisible(true);
+                    } else {
+                      await AgrosmartService.startPump(30, 250);
+                      setIsPumpActive(true);
+                      navigation.navigate("WateringActive", { cultureName: culture.nom });
+                    }
+                  } catch (error: any) {
+                    console.log("Erreur demarrage", error);
+                    Alert.alert("Erreur", error?.message || "Erreur de connexion avec le capteur.");
+                  }
+                }} style={({ pressed }) => [styles.waterButton, isPumpActive && { backgroundColor: colors.error }, pressed && styles.pressed]}>
+                  <MaterialIcons name={isPumpActive ? "stop-circle" : "water-drop"} size={25} color={isPumpActive ? colors.onError : colors.onPrimaryContainer} />
+                  <Text style={[styles.waterButtonText, isPumpActive && { color: colors.onError }]}>{isPumpActive ? "Arrêter l'arrosage" : "Arroser maintenant"}</Text>
+                </Pressable>
               </View>
 
-              <Pressable onPress={() => navigation.navigate("WateringActive", { cultureName: culture.nom })} style={({ pressed }) => [styles.waterButton, pressed && styles.pressed]}>
-                <MaterialIcons name="water-drop" size={25} color={colors.onPrimaryContainer} />
-                <Text style={styles.waterButtonText}>Arroser maintenant</Text>
-              </Pressable>
+              <PumpWarningModal
+                visible={warningVisible}
+                message={warningMessage}
+                onCancel={() => setWarningVisible(false)}
+                onConfirm={async () => {
+                  setWarningVisible(false);
+                  try {
+                    await AgrosmartService.startPump(30, 250);
+                    setIsPumpActive(true);
+                    navigation.navigate("WateringActive", { cultureName: culture.nom });
+                  } catch (error: any) {
+                    console.log("Erreur bypass:", error);
+                    Alert.alert("Erreur", error?.message || "Erreur de connexion");
+                  }
+                }}
+              />
             </>
           )}
         </View>
       </ScrollView>
-      <StaticAppBottomBar navigation={navigation} active="Crops" />
     </SafeAreaView>
   );
 }
@@ -273,7 +321,7 @@ function formatLongDate(value?: string) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
-  scroll: { paddingBottom: 124 },
+  scroll: { paddingBottom: 40 },
   screen: {
     width: "100%",
     maxWidth: 430,
@@ -339,7 +387,7 @@ const styles = StyleSheet.create({
   scheduleItemSub: { fontSize: 16, lineHeight: 24, fontFamily: fonts.body, color: colors.onSurfaceVariant },
   scheduleItemSubActive: { color: colors.onPrimaryContainer },
   emptyProgram: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center", padding: 16 },
-  waterButton: { height: 64, marginHorizontal: spacing.mobile, marginTop: 48, borderRadius: 12, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 12, ...shadow.lift },
+  waterButton: { height: 64, marginHorizontal: 0, marginTop: 48, borderRadius: 12, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 12, ...shadow.lift },
   waterButtonText: { fontSize: 20, lineHeight: 28, fontWeight: "800", fontFamily: fonts.heading, color: colors.onPrimaryContainer },
   stateBox: { minHeight: 220, margin: spacing.mobile, borderRadius: 12, backgroundColor: colors.surfaceContainerLowest, alignItems: "center", justifyContent: "center", gap: 10, padding: 18, ...shadow.card },
   stateText: { ...type.body, fontFamily: fonts.body, color: colors.onSurfaceVariant, textAlign: "center" },

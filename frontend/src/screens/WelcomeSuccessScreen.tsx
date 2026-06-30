@@ -12,9 +12,9 @@ import type { RootStackParamList } from "../navigation/RootNavigator";
 
 type Props = NativeStackScreenProps<RootStackParamList, "WelcomeSuccess">;
 
-export function WelcomeSuccessScreen({ navigation }: Props) {
-  const { firstName, city, birthDate, password, passwordConfirmation, profileImage, crop, sowingDate, surface, surfaceUnit } = useOnboarding();
-  const [saving, setSaving] = useState(false);
+export function WelcomeSuccessScreen({ navigation, route }: Props) {
+  const { firstName, profileImage, crop } = useOnboarding();
+  const { heureRecommandee } = route.params || {};
   const displayName = firstName.trim() || "Koffi";
   const pluralCrop = crop.name.endsWith("s") ? crop.name : `${crop.name}s`;
 
@@ -50,22 +50,8 @@ export function WelcomeSuccessScreen({ navigation }: Props) {
     return () => { floatLoop.stop(); haloLoop.stop(); };
   }, []);
 
-  const handleOpenDashboard = async () => {
-    try {
-      setSaving(true);
-      await AgrosmartService.registerAndSetup({
-        firstName, city, birthDate, password, passwordConfirmation,
-        cropName: crop.name, sowingDate, surface, surfaceUnit,
-      });
-      navigation.replace("MainTabs");
-    } catch {
-      Alert.alert(
-        "Connexion au backend impossible",
-        "Verifiez que Laravel est lance sur le port 8000, puis reessayez."
-      );
-    } finally {
-      setSaving(false);
-    }
+  const handleOpenDashboard = () => {
+    navigation.replace("MainTabs");
   };
 
   // Avatar image with fallback to Unsplash farmer image
@@ -139,7 +125,7 @@ export function WelcomeSuccessScreen({ navigation }: Props) {
             <Text style={styles.smallLabel}>Prochain arrosage</Text>
             <View style={styles.smallRow}>
               <MaterialIcons name="schedule" size={18} color="#ff9500" />
-              <Text style={styles.smallValue}>17h30</Text>
+              <Text style={styles.smallValue}>{heureRecommandee || "06h30"}</Text>
             </View>
           </View>
         </View>
@@ -155,20 +141,13 @@ export function WelcomeSuccessScreen({ navigation }: Props) {
       </Animated.View>
 
       {/* CTA */}
-      {saving ? (
-        <View style={styles.saving}>
-          <ActivityIndicator color={colors.primary} />
-          <Text style={styles.savingText}>Création de votre champ...</Text>
-        </View>
-      ) : (
-        <AppButton
-          label="Accéder à mon tableau de bord"
-          icon="arrow-forward"
-          iconPosition="right"
-          onPress={handleOpenDashboard}
-          style={{ marginTop: 4 }}
-        />
-      )}
+      <AppButton
+        label="Accéder à mon tableau de bord"
+        icon="arrow-forward"
+        iconPosition="right"
+        onPress={handleOpenDashboard}
+        style={{ marginTop: 4 }}
+      />
 
       <Text style={styles.note}>
         Vous recevrez une notification 10 minutes avant chaque cycle.

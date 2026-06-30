@@ -16,10 +16,12 @@ Schedule::call(function () {
     Parcelle::query()->pluck('id')->each(fn ($id) => AnalyserCapteursJob::dispatch($id));
 })->everyFiveMinutes();
 
-Schedule::job(new ExecuterArrosageProgrammeJob())->hourly();
+Schedule::job(new ExecuterArrosageProgrammeJob())->everyMinute();
 
 Schedule::call(function (MeteoService $meteoService) {
     Parcelle::query()->get(['latitude', 'longitude'])->each(function ($parcelle) use ($meteoService) {
         $meteoService->refresh((float) $parcelle->latitude, (float) $parcelle->longitude);
     });
 })->everyThirtyMinutes();
+
+Schedule::command('arrosage:verifier-programmes')->everyMinute();

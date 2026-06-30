@@ -1,5 +1,18 @@
-import "react-native-gesture-handler";
+// Polyfill: DOMException n'existe pas dans Hermes/React Native
+if (typeof globalThis.DOMException === "undefined") {
+  class DOMExceptionPolyfill extends Error {
+    code: number;
+    constructor(message?: string, name?: string) {
+      super(message);
+      this.name = name || "DOMException";
+      this.code = 0;
+    }
+  }
+  (globalThis as any).DOMException = DOMExceptionPolyfill;
+}
 
+import "react-native-gesture-handler";
+import React from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { NavigationContainer } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
@@ -14,6 +27,8 @@ import {
   Outfit_800ExtraBold,
 } from "@expo-google-fonts/outfit";
 import { View, ActivityIndicator } from "react-native";
+
+import AsyncStorage from "@react-native-async-storage/async-storage";
 
 export default function App() {
   const [fontsLoaded] = useFonts({

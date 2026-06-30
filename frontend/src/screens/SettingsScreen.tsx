@@ -1,17 +1,20 @@
 import { MaterialIcons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { useState, useEffect } from "react";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Alert, Image, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import { AppHeader } from "../components/AppHeader";
 import { Screen } from "../components/Screen";
 import { useOnboarding } from "../data/onboardingState";
 import { colors, fonts, radius, shadow, spacing, type } from "../theme";
+import { AgrosmartService } from "../services/AgrosmartService";
+import { AppButton } from "../components/AppButton";
 
 type IconName = keyof typeof MaterialIcons.glyphMap;
 
 const accountRows = [
   { icon: "badge" as IconName, title: "Informations personnelles" },
   { icon: "security" as IconName, title: "Sécurité" },
-  { icon: "language" as IconName, title: "Langue", detail: "Français, Fon, Yoruba" },
 ];
 
 const supportRows = [
@@ -20,11 +23,58 @@ const supportRows = [
 ];
 
 export function SettingsScreen() {
-  const { firstName, city, profileImage } = useOnboarding();
+  const navigation = useNavigation<any>();
+  const { firstName, setFirstName, city, setCity, phone, profileImage } = useOnboarding();
   const [pushEnabled, setPushEnabled] = useState(true);
-  const [aiEnabled, setAiEnabled] = useState(false);
+  
+  const [profileModalVisible, setProfileModalVisible] = useState(false);
+  const [editName, setEditName] = useState(firstName);
+  const [editCity, setEditCity] = useState(city);
+  const [editPassword, setEditPassword] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [displayPhone, setDisplayPhone] = useState(phone);
+
+  useEffect(() => {
+    async function loadPhone() {
+      if (!phone) {
+        let savedPhone = await AsyncStorage.getItem("user_phone");
+        if (savedPhone) {
+          if (savedPhone.startsWith("229")) savedPhone = savedPhone.substring(3);
+          setDisplayPhone(savedPhone);
+        }
+      } else {
+        setDisplayPhone(phone);
+      }
+    }
+    loadPhone();
+  }, [phone]);
 
   const displayName = firstName || "Koffi";
+
+  const handleLogout = async () => {
+    await AgrosmartService.logout();
+    navigation.reset({ index: 0, routes: [{ name: "Splash" }] });
+  };
+
+  const handleSaveProfile = async () => {
+    try {
+      setIsSaving(true);
+      await AgrosmartService.updateProfile({
+        prenom: editName,
+        region: editCity,
+        ...(editPassword ? { password: editPassword } : {})
+      });
+      setFirstName(editName);
+      setCity(editCity);
+      setEditPassword(""); // clear it
+      setProfileModalVisible(false);
+    } catch (error) {
+      console.error(error);
+      Alert.alert("Erreur", "Impossible de mettre à jour le profil");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <Screen contentStyle={styles.screen}>
@@ -36,15 +86,15 @@ export function SettingsScreen() {
         <View style={styles.profileCard}>
           <View style={styles.profilePhotoWrap}>
             <Image source={{ uri: profileImage }} style={styles.profilePhoto} />
-            <Pressable style={styles.editButton}>
+            <Pressable style={styles.editButton} onPress={() => setProfileModalVisible(true)}>
               <MaterialIcons name="edit" size={20} color={colors.onPrimary} />
             </Pressable>
           </View>
           <Text style={styles.profileName}>{displayName}</Text>
           <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.82} style={styles.phone}>
-            +229 90 00 00 00{city ? ` · ${city}` : ""}
+            +229 {displayPhone || "00 00 00 00"}{city ? ` · ${city}` : ""}
           </Text>
-          <Pressable style={styles.profileButton}>
+          <Pressable style={styles.profileButton} onPress={() => setProfileModalVisible(true)}>
             <MaterialIcons name="person" size={20} color={colors.onPrimary} />
             <Text style={styles.profileButtonText}>Modifier le profil</Text>
           </Pressable>
@@ -52,7 +102,7 @@ export function SettingsScreen() {
 
         <SettingsSection title="Compte">
           {accountRows.map((row) => (
-            <SettingsRow key={row.title} icon={row.icon} title={row.title} detail={row.detail} tone="primary" />
+            <SettingsRow key={row.title} icon={row.icon} title={row.title} detail={(row as any).detail} tone="primary" />
           ))}
         </SettingsSection>
 
@@ -62,13 +112,6 @@ export function SettingsScreen() {
             title="Notifications push"
             enabled={pushEnabled}
             onPress={() => setPushEnabled((value) => !value)}
-          />
-          <ToggleRow
-            icon="psychology"
-            title="Mode automatique (IA)"
-            detail="Optimisation intelligente"
-            enabled={aiEnabled}
-            onPress={() => setAiEnabled((value) => !value)}
           />
           <SettingsRow icon="straighten" title="Unités" detail="m² / hectares (ha)" tone="secondary" trailing="expand-more" />
         </SettingsSection>
@@ -109,7 +152,7 @@ export function SettingsScreen() {
           {supportRows.map((row) => (
             <SettingsRow key={row.title} icon={row.icon} title={row.title} tone="muted" />
           ))}
-          <Pressable style={[styles.row, styles.logoutRow]}>
+          <Pressable style={[styles.row, styles.logoutRow]} onPress={handleLogout}>
             <View style={styles.rowLeft}>
               <View style={[styles.rowIcon, styles.logoutIcon]}>
                 <MaterialIcons name="logout" size={22} color={colors.error} />
@@ -122,6 +165,57 @@ export function SettingsScreen() {
 
         <Text style={styles.version}>Version 2.4.0 (Build 892)</Text>
       </View>
+
+      <Modal visible={profileModalVisible} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 20 }}>
+              <Text style={[styles.modalTitle, { marginBottom: 0 }]}>Modifier mon profil</Text>
+              <Pressable onPress={() => setProfileModalVisible(false)} style={{ padding: 4 }}>
+                <MaterialIcons name="close" size={24} color={colors.onSurfaceVariant} />
+              </Pressable>
+            </View>
+            
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Prénom</Text>
+              <TextInput
+                value={editName}
+                onChangeText={setEditName}
+                style={styles.modalInput}
+                placeholderTextColor={colors.outline}
+              />
+            </View>
+            
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Région / Ville</Text>
+              <TextInput
+                value={editCity}
+                onChangeText={setEditCity}
+                style={styles.modalInput}
+                placeholderTextColor={colors.outline}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Nouveau mot de passe</Text>
+              <TextInput
+                value={editPassword}
+                onChangeText={setEditPassword}
+                style={styles.modalInput}
+                placeholder="Laisser vide pour ne pas changer"
+                placeholderTextColor={colors.outline}
+                secureTextEntry
+              />
+            </View>
+
+            <View style={styles.modalActions}>
+              <AppButton label="Annuler" variant="ghost" style={{ flex: 1 }} onPress={() => setProfileModalVisible(false)} />
+              <AppButton label={isSaving ? "En cours..." : "Enregistrer"} style={{ flex: 1, opacity: isSaving ? 0.6 : 1 }} onPress={handleSaveProfile} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
     </Screen>
   );
 }
@@ -362,4 +456,31 @@ const styles = StyleSheet.create({
     textAlign: "center",
     paddingVertical: spacing.stackMd,
   },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.4)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+  },
+  modalContent: {
+    width: "100%",
+    backgroundColor: colors.surface,
+    borderRadius: radius.xl,
+    padding: 24,
+    ...shadow.lift,
+  },
+  modalTitle: { ...type.h2, fontFamily: fonts.heading, color: colors.onSurface, marginBottom: 20 },
+  fieldGroup: { marginBottom: 16 },
+  fieldLabel: { ...type.label, fontFamily: fonts.body, color: colors.onSurface, marginBottom: 8 },
+  modalInput: {
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    borderRadius: radius.md,
+    padding: 12,
+    ...type.bodyLg,
+    fontFamily: fonts.body,
+    color: colors.onSurface,
+  },
+  modalActions: { flexDirection: "row", gap: 12, marginTop: 10 },
 });

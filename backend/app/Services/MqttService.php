@@ -46,12 +46,16 @@ class MqttService
             return null;
         }
 
-        $parcelle = Parcelle::with('user')->find($parcelle_id);
+        // HACK PROTOTYPE: On associe toujours les donnees recues a la derniere parcelle creee par l'utilisateur
+        // pour eviter de devoir reflasher l'ESP32 a chaque nouveau test/compte.
+        $parcelle = Parcelle::with('user')->latest('id')->first();
         if (! $parcelle) {
-            Log::warning('Parcelle MQTT inconnue', ['champ_id' => $parcelle_id]);
-
+            Log::warning('Aucune parcelle existante pour recevoir les donnees MQTT', ['topic_id' => $parcelle_id]);
             return null;
         }
+
+        // On memorise l'ID utilise par l'ESP32 pour que le PompeService puisse lui repondre sur le bon canal
+        \Illuminate\Support\Facades\Cache::put("esp32_topic_for_parcelle_{$parcelle->id}", $parcelle_id, now()->addDays(30));
 
         $lecturePrecedente = $parcelle->lecturesCapteurs()->latest('lu_le')->first();
         $avant = $parcelle->lecturesCapteurs()->where('lu_le', '>=', now()->subHour())->oldest('lu_le')->first();

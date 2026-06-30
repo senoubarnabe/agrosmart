@@ -26,13 +26,13 @@ export function AnimatedRain({ color = "#ffffff" }) {
   return (
     <Svg width="36" height="36" viewBox="0 0 40 40">
       <Path d="M30.5 24C33.5376 24 36 21.5376 36 18.5C36 15.6568 33.8407 13.3175 31.0664 13.0305C30.2974 9.61058 27.247 7 23.5 7C19.753 7 16.7026 9.61058 15.9336 13.0305C13.1593 13.3175 11 15.6568 11 18.5C11 21.5376 13.4624 24 16.5 24H30.5Z" fill={color} opacity={0.8} />
-      <AnimatedG style={{ transform: [{ translateY: drop1Y }], opacity: drop1Opacity }}>
+      <AnimatedG style={{ opacity: drop1Opacity, transform: [{ translateY: drop1Y }] }}>
         <Path d="M18 26C18 26 16.5 28.5 16.5 30C16.5 30.8284 17.1716 31.5 18 31.5C18.8284 31.5 19.5 30.8284 19.5 30C19.5 28.5 18 26 18 26Z" fill={color} />
       </AnimatedG>
-      <AnimatedG style={{ transform: [{ translateY: drop2Y }], opacity: drop2Opacity }}>
+      <AnimatedG style={{ opacity: drop2Opacity, transform: [{ translateY: drop2Y }] }}>
         <Path d="M23 28C23 28 21.5 30.5 21.5 32C21.5 32.8284 22.1716 33.5 23 33.5C23.8284 33.5 24.5 32.8284 24.5 32C24.5 30.5 23 28 23 28Z" fill={color} />
       </AnimatedG>
-      <AnimatedG style={{ transform: [{ translateY: drop1Y }], opacity: drop1Opacity }}>
+      <AnimatedG style={{ opacity: drop1Opacity, transform: [{ translateY: drop1Y }] }}>
         <Path d="M28 25C28 25 26.5 27.5 26.5 29C26.5 29.8284 27.1716 30.5 28 30.5C28.8284 30.5 29.5 29.8284 29.5 29C29.5 27.5 28 25 28 25Z" fill={color} />
       </AnimatedG>
     </Svg>

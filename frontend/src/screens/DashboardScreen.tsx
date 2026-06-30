@@ -18,6 +18,8 @@ import { AppHeader } from "../components/AppHeader";
 import { Screen } from "../components/Screen";
 import { useOnboarding } from "../data/onboardingState";
 import { AgrosmartService } from "../services/AgrosmartService";
+import { PumpWarningModal } from "../components/PumpWarningModal";
+import { ActivePumpModal } from "../components/ActivePumpModal";
 import { colors, fonts, radius, shadow, spacing } from "../theme";
 import type { MainTabParamList, RootStackParamList } from "../navigation/RootNavigator";
 
@@ -75,6 +77,10 @@ export function DashboardScreen({ navigation }: Props) {
   const [pumpBusy, setPumpBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [warningVisible, setWarningVisible] = useState(false);
+  const [warningMessage, setWarningMessage] = useState("");
+  const [activePumpModalVisible, setActivePumpModalVisible] = useState(false);
+  const [pumpStatus, setPumpStatus] = useState<any>(null);
   const displayName = firstName?.trim() || "Koffi";
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
@@ -85,7 +91,8 @@ export function DashboardScreen({ navigation }: Props) {
       const data = await AgrosmartService.getDashboard();
       const pump = await AgrosmartService.getPumpStatus().catch(() => null);
       setDashboard(data);
-      setPumpActive(pump?.active == null ? true : Boolean(pump.active));
+      setPumpActive(pump?.active == null ? false : Boolean(pump.active));
+      setPumpStatus(pump?.arrosage);
       Animated.timing(fadeAnim, { toValue: 1, duration: 500, useNativeDriver: true }).start();
     } catch {
       setError("Impossible de charger les données du champ.");
@@ -111,18 +118,30 @@ export function DashboardScreen({ navigation }: Props) {
 
   const togglePump = async () => {
     if (pumpBusy) return;
-    const nextValue = !pumpActive;
+    
+    if (pumpActive) {
+      setActivePumpModalVisible(true);
+      return;
+    }
+    
     setPumpBusy(true);
     setError(null);
-    setPumpActive(nextValue);
     try {
-      if (nextValue) {
-        await AgrosmartService.startPump(30);
+      const check = await AgrosmartService.checkPumpConditions();
+      if (check?.status === 'warning') {
+        setWarningMessage(check.message);
+        setWarningVisible(true);
+        setPumpBusy(false);
+        return;
       } else {
-        await AgrosmartService.stopPump();
+        await AgrosmartService.startPump(0.5); // 30 seconds for test purposes
+        setPumpActive(true);
+        
+        // Refresh pump status to get the exact start time from backend
+        const pump = await AgrosmartService.getPumpStatus().catch(() => null);
+        setPumpStatus(pump?.arrosage);
       }
     } catch {
-      setPumpActive(!nextValue);
       setError("La commande de pompe n'a pas pu être envoyée.");
     } finally {
       setPumpBusy(false);
@@ -130,7 +149,7 @@ export function DashboardScreen({ navigation }: Props) {
   };
 
   return (
-    <Screen contentStyle={styles.wrap}>
+    <Screen scroll={false} contentStyle={styles.wrap}>
       <AppHeader />
 
       <View style={styles.heroHeader}>
@@ -207,9 +226,21 @@ export function DashboardScreen({ navigation }: Props) {
               </View>
             </Pressable>
 
-            {/* ── RÉSERVOIR ── */}
+            {/* ── HISTORIQUE ── */}
+            <Pressable onPress={() => navigation.navigate("History")} style={styles.historyCard}>
+              <View style={styles.historyIconWrap}>
+                <MaterialIcons name="history" size={24} color={colors.primary} />
+              </View>
+              <View style={styles.historyTextWrap}>
+                <Text style={styles.historyTitle}>Historique des arrosages</Text>
+                <Text style={styles.historyCopy}>Consultez vos consommations d'eau</Text>
+              </View>
+              <MaterialIcons name="chevron-right" size={24} color={colors.onSurfaceVariant} />
+            </Pressable>
+
+            {/* ── RÉSERVOIR & PROGRAMMATION ── */}
             <Text style={styles.sectionTitle}>NIVEAU RÉSERVOIR</Text>
-            <Pressable onPress={() => navigation.navigate("Program")} style={styles.reservoirCard}>
+            <Pressable onPress={() => navigation.navigate("ManualProgramming")} style={styles.reservoirCard}>
               <CircularGauge pct={reservoirLevel} />
               <View style={styles.reservoirTextWrap}>
                 <Text style={styles.reservoirTitle}>Disponible</Text>
@@ -220,13 +251,50 @@ export function DashboardScreen({ navigation }: Props) {
           </ScrollView>
         </Animated.View>
       )}
+
+      <PumpWarningModal
+        visible={warningVisible}
+        message={warningMessage}
+        onCancel={() => setWarningVisible(false)}
+        onConfirm={async () => {
+          setWarningVisible(false);
+          setPumpBusy(true);
+          try {
+            await AgrosmartService.startPump(30);
+            setPumpActive(true);
+          } catch {
+            setError("La commande de pompe n'a pas pu être envoyée.");
+          } finally {
+            setPumpBusy(false);
+          }
+        }}
+      />
+
+      <ActivePumpModal
+        visible={activePumpModalVisible}
+        pumpStatus={pumpStatus}
+        onCancel={() => setActivePumpModalVisible(false)}
+        onStopPump={async () => {
+          setActivePumpModalVisible(false);
+          setPumpBusy(true);
+          try {
+            await AgrosmartService.stopPump();
+            setPumpActive(false);
+            setPumpStatus(null);
+          } catch {
+            setError("Impossible d'arrêter la pompe.");
+          } finally {
+            setPumpBusy(false);
+          }
+        }}
+      />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   wrap: { flex: 1, backgroundColor: colors.background, paddingHorizontal: spacing.mobile, paddingTop: 12 },
-  scrollContent: { paddingBottom: 40 },
+  scrollContent: { paddingBottom: 16 },
 
   heroHeader: { marginBottom: 20 },
   hello: { fontSize: 26, fontFamily: fonts.heading, color: colors.onSurface },
@@ -321,4 +389,22 @@ const styles = StyleSheet.create({
   reservoirTextWrap: { flex: 1 },
   reservoirTitle: { fontSize: 22, fontFamily: fonts.heading, color: colors.onSurface },
   reservoirCopy: { fontSize: 14, fontFamily: fonts.body, color: colors.onSurfaceVariant, marginTop: 4, lineHeight: 20 },
+
+  // History
+  historyCard: {
+    borderRadius: radius.card,
+    backgroundColor: colors.surfaceContainerLowest,
+    borderWidth: 1,
+    borderColor: colors.outlineVariant,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 16,
+    marginBottom: 20,
+  },
+  historyIconWrap: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primaryContainer, alignItems: "center", justifyContent: "center" },
+  historyTextWrap: { flex: 1 },
+  historyTitle: { fontSize: 16, fontFamily: fonts.heading, color: colors.onSurface },
+  historyCopy: { fontSize: 13, fontFamily: fonts.body, color: colors.onSurfaceVariant, marginTop: 2 },
 });

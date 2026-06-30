@@ -19,8 +19,8 @@ export function ProfileScreen({ navigation }: Props) {
     setFirstName,
     city,
     setCity,
-    birthDate,
-    setBirthDate,
+    phone,
+    setPhone,
     password,
     setPassword,
     passwordConfirmation,
@@ -30,13 +30,15 @@ export function ProfileScreen({ navigation }: Props) {
   const [cityOpen, setCityOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [hoveredCity, setHoveredCity] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const nameError = validateFirstName(firstName);
   const cityError = city ? "" : "Veuillez sélectionner une région valide";
-  const birthDateError = validateBirthDate(birthDate);
+  const phoneError = validatePhone(phone);
   const passwordError = validatePassword(password);
   const confirmError = passwordConfirmation === password ? "" : "Les deux mots de passe ne correspondent pas";
-  const isValid = !nameError && !cityError && !birthDateError && !passwordError && !confirmError;
+  const isValid = !nameError && !cityError && !phoneError && !passwordError && !confirmError;
 
   const continueToNextStep = () => {
     setSubmitted(true);
@@ -120,20 +122,22 @@ export function ProfileScreen({ navigation }: Props) {
               </View>
 
               <View style={styles.fieldGroup}>
-                <Text style={styles.fieldLabel}>Date de naissance</Text>
-                <View style={[styles.inputField, submitted && birthDateError && styles.fieldError]}>
-                  <MaterialIcons name="calendar-today" size={22} color={colors.outline} />
+                <Text style={styles.fieldLabel}>Numéro de téléphone</Text>
+                <View style={[styles.inputField, submitted && phoneError && styles.fieldError]}>
+                  <MaterialIcons name="phone" size={22} color={colors.outline} />
+                  <Text style={{ ...type.bodyLg, fontFamily: fonts.body, color: colors.onSurface }}>+229</Text>
                   <TextInput
-                    value={birthDate}
-                    onChangeText={setBirthDate}
-                    placeholder="JJ/MM/AAAA"
+                    value={phone}
+                    onChangeText={setPhone}
+                    placeholder="0153801870"
                     placeholderTextColor="#4b5563"
-                    keyboardType="numbers-and-punctuation"
+                    keyboardType="numeric"
+                    maxLength={10}
                     returnKeyType="done"
                     style={[styles.input, styles.webInputReset]}
                   />
                 </View>
-                {submitted && birthDateError ? <Text style={styles.errorText}>{birthDateError}</Text> : null}
+                {submitted && phoneError ? <Text style={styles.errorText}>{phoneError}</Text> : null}
               </View>
 
               <View style={styles.fieldGroup}>
@@ -145,10 +149,13 @@ export function ProfileScreen({ navigation }: Props) {
                     onChangeText={setPassword}
                     placeholder="Au moins 6 caractères"
                     placeholderTextColor="#4b5563"
-                    secureTextEntry
+                    secureTextEntry={!showPassword}
                     returnKeyType="done"
                     style={[styles.input, styles.webInputReset]}
                   />
+                  <Pressable onPress={() => setShowPassword(!showPassword)}>
+                    <MaterialIcons name={showPassword ? "visibility" : "visibility-off"} size={22} color={colors.outline} />
+                  </Pressable>
                 </View>
                 {submitted && passwordError ? <Text style={styles.errorText}>{passwordError}</Text> : null}
               </View>
@@ -162,15 +169,22 @@ export function ProfileScreen({ navigation }: Props) {
                     onChangeText={setPasswordConfirmation}
                     placeholder="Retapez le mot de passe"
                     placeholderTextColor="#4b5563"
-                    secureTextEntry
+                    secureTextEntry={!showConfirmPassword}
                     returnKeyType="done"
                     style={[styles.input, styles.webInputReset]}
                   />
+                  <Pressable onPress={() => setShowConfirmPassword(!showConfirmPassword)}>
+                    <MaterialIcons name={showConfirmPassword ? "visibility" : "visibility-off"} size={22} color={colors.outline} />
+                  </Pressable>
                 </View>
                 {submitted && confirmError ? <Text style={styles.errorText}>{confirmError}</Text> : null}
               </View>
 
               <AppButton label="Continuer" icon="arrow-forward" onPress={isValid ? continueToNextStep : () => setSubmitted(true)} style={{ marginTop: 18, opacity: isValid ? 1 : 0.45 }} />
+              
+              <Pressable onPress={() => navigation.navigate("Login" as any)} style={{ marginTop: 24, alignItems: "center" }}>
+                <Text style={{ ...type.body, fontFamily: fonts.body, color: colors.primary, textDecorationLine: "underline" }}>Déjà inscrit ? Se connecter</Text>
+              </Pressable>
               <Text style={styles.step}>Étape 2 sur 5</Text>
             </View>
           </ScrollView>
@@ -181,31 +195,18 @@ export function ProfileScreen({ navigation }: Props) {
 }
 
 function validateFirstName(value: string) {
-  const trimmed = value.trim();
-  const valid = /^\p{L}+(?:[ -]\p{L}+)*$/u.test(trimmed);
-  if (trimmed.length < 2 || trimmed.length > 50 || !valid) {
+  const valid = /^\p{L}+(?:[ -]\p{L}+)*$/u.test(value);
+  if (value.length < 2 || value.length > 50 || !valid) {
     return "Le prénom ne peut contenir que des lettres, un tiret ou un espace entre les lettres";
   }
   return "";
 }
 
-function validateBirthDate(value: string) {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (!match) return "Veuillez entrer une date de naissance valide";
-  const day = Number(match[1]);
-  const month = Number(match[2]);
-  const year = Number(match[3]);
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return "Veuillez entrer une date de naissance valide";
+function validatePhone(value: string) {
+  const cleaned = value.replace(/\D/g, "");
+  if (cleaned.length !== 10 || !cleaned.startsWith("01")) {
+    return "Veuillez entrer un numéro valide au Bénin (10 chiffres, commençant par 01)";
   }
-  const today = new Date();
-  if (date > today) return "La date de naissance ne peut pas être dans le futur";
-  let age = today.getFullYear() - year;
-  const beforeBirthday = today.getMonth() < month - 1 || (today.getMonth() === month - 1 && today.getDate() < day);
-  if (beforeBirthday) age -= 1;
-  if (age < 18) return "Vous devez avoir au moins 18 ans pour utiliser cette application";
-  if (age > 90) return "Veuillez entrer une date de naissance valide";
   return "";
 }
 

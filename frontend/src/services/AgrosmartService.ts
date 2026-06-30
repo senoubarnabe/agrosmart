@@ -27,7 +27,7 @@ export const AgrosmartService = {
   async registerAndSetup(data: {
     firstName: string;
     city: string;
-    birthDate: string;
+    phone: string;
     password: string;
     passwordConfirmation: string;
     cropName: string;
@@ -35,7 +35,7 @@ export const AgrosmartService = {
     surface: string;
     surfaceUnit: string;
   }) {
-    const phone = `229${Date.now().toString().slice(-8)}`;
+    const phoneNumber = data.phone.startsWith("229") ? data.phone : `229${data.phone}`;
     const surfaceNumber = Number(String(data.surface).replace(",", "."));
     const superficie_m2 = data.surfaceUnit === "ha" ? surfaceNumber * 10000 : surfaceNumber;
     const cropType = normalizeCropName(data.cropName);
@@ -43,9 +43,9 @@ export const AgrosmartService = {
     const auth = await api.post("/auth/register", {
       nom: "Utilisateur",
       prenom: data.firstName || "AgroSmart",
-      telephone: phone,
+      telephone: phoneNumber,
       region: data.city || "Parakou",
-      date_naissance: data.birthDate,
+      date_naissance: "01/01/1990",
       langue: "fr",
       password: data.password,
       password_confirmation: data.passwordConfirmation,
@@ -54,6 +54,7 @@ export const AgrosmartService = {
     const token = auth.data?.data?.token;
     if (!token) throw new Error("Token absent");
     await AsyncStorage.setItem("auth_token", token);
+    await AsyncStorage.setItem("user_phone", phoneNumber);
 
     const parcelle = await api.post("/parcelles", {
       nom_parcelle: "Parcelle principale",
@@ -73,9 +74,68 @@ export const AgrosmartService = {
     });
 
     const cultureId = culture.data?.data?.culture?.id || culture.data?.data?.id;
-    if (cultureId) await AsyncStorage.setItem("current_culture_id", String(cultureId));
+    if (cultureId) {
+      await AsyncStorage.setItem("current_culture_id", String(cultureId));
+      try {
+        const programme = await api.get(`/cultures/${cultureId}/programme`);
+        const firstProgram = programme.data?.data?.[0];
+        if (firstProgram?.heure_recommandee) {
+          return { success: true, heureRecommandee: firstProgram.heure_recommandee.slice(0, 5).replace(':', 'h') };
+        }
+      } catch (e) {
+        console.log("Could not fetch program for initial setup");
+      }
+    }
+
+    return { success: true, heureRecommandee: "06h30" };
+  },
+
+  async login(telephone: string, password: string) {
+    const phoneNumber = telephone.startsWith("229") ? telephone : `229${telephone}`;
+    const auth = await api.post("/auth/login", {
+      telephone: phoneNumber,
+      password,
+    });
+
+    const token = auth.data?.data?.token;
+    if (!token) throw new Error("Token absent");
+    await AsyncStorage.setItem("auth_token", token);
+    await AsyncStorage.setItem("user_phone", phoneNumber);
+
+    try {
+      // Refresh user's parcelle and culture to setup local storage
+      const parcelles = await api.get("/parcelles");
+      const firstParcelle = parcelles.data?.data?.[0];
+      if (firstParcelle) {
+        await AsyncStorage.setItem("current_parcelle_id", String(firstParcelle.id));
+        const cultures = await api.get("/cultures");
+        const firstCulture = cultures.data?.data?.[0];
+        if (firstCulture) {
+          await AsyncStorage.setItem("current_culture_id", String(firstCulture.id));
+        }
+      }
+    } catch (e) {
+      console.log("Could not load initial data on login", e);
+    }
 
     return true;
+  },
+
+  async updateProfile(data: { prenom?: string; region?: string; password?: string }) {
+    const res = await api.put("/auth/profile", data);
+    return res.data;
+  },
+
+  async logout() {
+    try {
+      await api.post("/auth/logout");
+    } catch (e) {
+      console.log("Logout api error", e);
+    }
+    await AsyncStorage.removeItem("auth_token");
+    await AsyncStorage.removeItem("current_parcelle_id");
+    await AsyncStorage.removeItem("current_culture_id");
+    // We intentionally DO NOT remove "user_phone" so it can be pre-filled
   },
 
   async addCulture(data: {
@@ -129,6 +189,13 @@ export const AgrosmartService = {
     return response.data?.data?.data || response.data?.data || [];
   },
 
+  async getHistorique(parcelleId?: number, filtre?: string) {
+    const pid = parcelleId || (await getCurrentParcelleId());
+    const params = filtre && filtre !== 'tout' ? { filtre } : {};
+    const response = await api.get(`/parcelles/${pid}/historique-arrosages`, { params });
+    return response.data.data;
+  },
+
   async getCultures() {
     const response = await api.get("/cultures");
     return response.data?.data || response.data;
@@ -175,6 +242,12 @@ export const AgrosmartService = {
     return response.data?.data || response.data;
   },
 
+  async checkPumpConditions() {
+    const parcelleId = await getCurrentParcelleId();
+    const response = await api.post(`/parcelles/${parcelleId}/pompe/verifier`, {});
+    return response.data?.data || response.data;
+  },
+
   async startPump(minutes: number, volume?: number) {
     const parcelleId = await getCurrentParcelleId();
     const response = await api.post(`/parcelles/${parcelleId}/pompe/demarrer`, {
@@ -184,9 +257,31 @@ export const AgrosmartService = {
     return response.data;
   },
 
+  async programPump(duree_minutes: number, volume_litres: number, heure_programmee: string) {
+    const parcelleId = await getCurrentParcelleId();
+    const response = await api.post(`/parcelles/${parcelleId}/pompe/programmer`, {
+      duree_minutes,
+      volume_litres,
+      heure_programmee,
+    });
+    return response.data;
+  },
+
   async stopPump() {
     const parcelleId = await getCurrentParcelleId();
     const response = await api.post(`/parcelles/${parcelleId}/pompe/arreter`, {});
+    return response.data;
+  },
+
+  async getActiveProgrammation() {
+    const parcelleId = await getCurrentParcelleId();
+    const response = await api.get(`/parcelles/${parcelleId}/pompe/programmation-active`);
+    return response.data?.data?.decision || null;
+  },
+
+  async cancelProgrammation() {
+    const parcelleId = await getCurrentParcelleId();
+    const response = await api.post(`/parcelles/${parcelleId}/pompe/annuler-programmation`, {});
     return response.data;
   },
 };

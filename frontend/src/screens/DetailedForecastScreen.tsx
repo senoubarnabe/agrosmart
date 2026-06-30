@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AppHeader } from "../components/AppHeader";
-import { StaticAppBottomBar } from "../components/StaticAppBottomBar";
+
+import { Screen } from "../components/Screen";
 import { AgrosmartService } from "../services/AgrosmartService";
 import { colors, fonts, radius, shadow, spacing, type } from "../theme";
 import type { RootStackParamList } from "../navigation/RootNavigator";
@@ -56,8 +57,8 @@ export function DetailedForecastScreen({ navigation }: Props) {
 
   const current = meteo?.current;
   const details = current ? [
-    { icon: "water-drop" as const, label: "Humidité", value: `${current.humidity ?? "--"}%`, tone: colors.waterFixed, iconColor: colors.water },
-    { icon: "compress" as const, label: "Pression", value: `${current.pressure ?? "--"} hPa`, tone: colors.tertiaryFixed, iconColor: colors.tertiary },
+    { icon: "water-drop" as const, label: "Humidité", value: `${current.humidity ?? "--"}%`, tone: colors.primary, iconColor: colors.water },
+    { icon: "compress" as const, label: "Pression", value: `${current.pressure ?? "--"} hPa`, tone: colors.primary, iconColor: colors.tertiary },
     { icon: "visibility" as const, label: "Pluie prob.", value: `${current.rain_probability ?? 0}%`, tone: colors.secondaryFixed, iconColor: colors.secondary },
     { icon: "wb-twilight" as const, label: "Coucher", value: current.sunset || "--:--", tone: colors.primaryFixed, iconColor: colors.primary },
   ] : [];
@@ -65,7 +66,7 @@ export function DetailedForecastScreen({ navigation }: Props) {
   const uvStyle = buildUvStyle(current?.uv_index, colors);
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <Screen>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
         <View style={styles.inner}>
           <View style={styles.headerBand}>
@@ -153,7 +154,7 @@ export function DetailedForecastScreen({ navigation }: Props) {
                   </View>
                   <Text style={styles.adviceTitle}>Conseil d'irrigation</Text>
                   <Text style={styles.adviceText}>{irrigationAdvice(meteo)}</Text>
-                  <Pressable onPress={() => navigation.navigate("Program")} style={styles.programButton}>
+                  <Pressable onPress={() => navigation.navigate("ManualProgramming")} style={styles.programButton}>
                     <Text style={styles.programText}>Programmer l'arrosage</Text>
                   </Pressable>
                 </View>
@@ -162,8 +163,7 @@ export function DetailedForecastScreen({ navigation }: Props) {
           </View>
         </View>
       </ScrollView>
-      <StaticAppBottomBar navigation={navigation} active="Weather" />
-    </SafeAreaView>
+    </Screen>
   );
 }
 
@@ -217,7 +217,7 @@ function irrigationAdvice(meteo: WeatherPayload) {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.surface },
-  scroll: { flexGrow: 1, paddingBottom: 124 },
+  scroll: { flexGrow: 1, paddingBottom: 40 },
   inner: { width: "100%", maxWidth: 430, alignSelf: "center" },
   headerBand: { paddingHorizontal: spacing.mobile, paddingTop: spacing.base, borderBottomWidth: 1, borderBottomColor: "rgba(0, 69, 13, 0.08)" },
   content: { paddingHorizontal: spacing.mobile, paddingTop: 20 },
@@ -240,8 +240,8 @@ const styles = StyleSheet.create({
   uvPillText: { ...type.labelSm, fontFamily: fonts.body, color: colors.primary },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1 },
   sectionTitle: { flexShrink: 1, ...type.h2, fontFamily: fonts.heading, color: colors.onSurface },
-  detailGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.gutter, marginTop: 14, marginBottom: 28 },
-  detailCard: { width: "47.6%", minHeight: 112, borderRadius: 20, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, padding: 14, ...shadow.card },
+  detailGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", marginTop: 14, marginBottom: 12 },
+  detailCard: { width: "47%", minHeight: 112, borderRadius: 20, backgroundColor: colors.surfaceContainerLowest, borderWidth: 1, borderColor: colors.outlineVariant, padding: 14, ...shadow.card, marginBottom: 16 },
   detailIcon: { width: 34, height: 34, borderRadius: radius.full, alignItems: "center", justifyContent: "center", marginBottom: 10 },
   detailLabel: { ...type.labelSm, fontFamily: fonts.body, color: colors.onSurfaceVariant },
   detailValue: { ...type.h2, fontFamily: fonts.heading, color: colors.onSurface, marginTop: 3 },

@@ -15,14 +15,15 @@ class PompeService
     /**
      * Demarre la pompe via MQTT et planifie son arret.
      */
-    public function demarrer(int $parcelle_id, int $duree_minutes, float $volume_litres, string $declenche_par = 'automatique', ?int $arrosageProgrammeId = null): void
+    public function demarrer(int $parcelle_id, float $duree_minutes, float $volume_litres, string $declenche_par = 'automatique', ?int $arrosageProgrammeId = null): void
     {
         if ($this->estActive($parcelle_id)) {
             return;
         }
 
         try {
-            MQTT::connection()->publish("agrosmart/pompes/{$parcelle_id}", json_encode([
+            $topic_id = \Illuminate\Support\Facades\Cache::get("esp32_topic_for_parcelle_{$parcelle_id}", $parcelle_id);
+            MQTT::connection()->publish("agrosmart/pompes/{$topic_id}", json_encode([
                 'action' => 'demarrer_pompe',
                 'duree_minutes' => $duree_minutes,
             ]));
@@ -58,7 +59,7 @@ class PompeService
             ]);
         }
 
-        ArretPompeJob::dispatch($parcelle_id)->delay(now()->addMinutes($duree_minutes));
+        ArretPompeJob::dispatch($parcelle_id)->delay(now()->addSeconds(round($duree_minutes * 60)));
     }
 
     /**
@@ -67,7 +68,8 @@ class PompeService
     public function arreter(int $parcelle_id): ?Arrosage
     {
         try {
-            MQTT::connection()->publish("agrosmart/pompes/{$parcelle_id}", json_encode([
+            $topic_id = \Illuminate\Support\Facades\Cache::get("esp32_topic_for_parcelle_{$parcelle_id}", $parcelle_id);
+            MQTT::connection()->publish("agrosmart/pompes/{$topic_id}", json_encode([
                 'action' => 'arreter_pompe',
             ]));
         } catch (\Throwable $error) {
